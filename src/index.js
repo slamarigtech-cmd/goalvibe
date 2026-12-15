@@ -2132,11 +2132,42 @@ app.get('/leagues/catalog', (req, res) => {
 
 // ─── Multi-Sport Real-Time Live Scores ────────────────────────────────────────
 const MULTI_SPORT_FEEDS = [
+  // Football (Soccer)
+  { sport: 'Football', league: 'Premier League', path: 'soccer/eng.1' },
+  { sport: 'Football', league: 'Champions League', path: 'soccer/uefa.champions' },
+  { sport: 'Football', league: 'La Liga', path: 'soccer/esp.1' },
+  // Basketball
   { sport: 'Basketball', league: 'NBA', path: 'basketball/nba' },
-  { sport: 'American Football', league: 'NFL', path: 'football/nfl' },
-  { sport: 'Baseball', league: 'MLB', path: 'baseball/mlb' },
-  { sport: 'Ice Hockey', league: 'NHL', path: 'hockey/nhl' },
+  { sport: 'Basketball', league: 'WNBA', path: 'basketball/wnba' },
+  { sport: 'Basketball', league: 'NCAA', path: 'basketball/mens-college-basketball' },
+  // Tennis
   { sport: 'Tennis', league: 'ATP', path: 'tennis/atp' },
+  { sport: 'Tennis', league: 'WTA', path: 'tennis/wta' },
+  // Cricket
+  { sport: 'Cricket', league: 'International / IPL', path: 'cricket/icc.odi' },
+  { sport: 'Cricket', league: 'T20', path: 'cricket/icc.t20' },
+  // Rugby
+  { sport: 'Rugby', league: 'Rugby Union', path: 'rugby/rugby-union' },
+  { sport: 'Rugby', league: 'Rugby League', path: 'rugby-league/nrl' },
+  // Baseball
+  { sport: 'Baseball', league: 'MLB', path: 'baseball/mlb' },
+  { sport: 'Baseball', league: 'NCAA', path: 'baseball/college-baseball' },
+  // Ice Hockey
+  { sport: 'Ice Hockey', league: 'NHL', path: 'hockey/nhl' },
+  // American Football
+  { sport: 'American Football', league: 'NFL', path: 'football/nfl' },
+  { sport: 'American Football', league: 'NCAA', path: 'football/college-football' },
+  // Volleyball, Handball, Badminton, Table Tennis
+  { sport: 'Volleyball', league: 'International', path: 'volleyball/mens-college-volleyball' },
+  { sport: 'Handball', league: 'International', path: 'handball/ihf' },
+  { sport: 'Badminton', league: 'BWF', path: 'badminton/bwf' },
+  { sport: 'Table Tennis', league: 'ITTF', path: 'table-tennis/ittf' },
+  // Motorsport
+  { sport: 'Motorsport', league: 'Formula 1', path: 'racing/f1' },
+  { sport: 'Motorsport', league: 'NASCAR', path: 'racing/nascar-premier' },
+  // Boxing / MMA
+  { sport: 'Boxing/MMA', league: 'UFC / MMA', path: 'mma/ufc' },
+  { sport: 'Boxing/MMA', league: 'Boxing', path: 'boxing/boxing' },
 ];
 
 app.get('/sports/live', async (req, res) => {
