@@ -1,6 +1,6 @@
 /**
  * goalvibe - Advanced AI Match Prediction & Dixon-Coles Statistical Engine
- * Developer: Asdevelopments LTD
+ * Developer: Slamari Global Tech
  *
  * Uses real team form, league standings, goals for/against, H2H records,
  * and live match stats inside a Dixon-Coles Bivariate Poisson model,
