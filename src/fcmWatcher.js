@@ -1,6 +1,6 @@
 /**
  * goalvibe - Optional Server-Side FCM Push Notification Watcher
- * Developer: Asdevelopments LTD
+ * Developer: Slamari Global Tech
  *
  * Activates automatically when FIREBASE_SERVICE_ACCOUNT_JSON is set in Render.
  * Polls live matches & upcoming fixtures every 60s and dispatches FCM topic
