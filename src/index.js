@@ -5,6 +5,7 @@ const axios = require('axios');
 const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
+const sportApiService = require('./sportApiService');
 const predictionService = require('./predictionService');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
@@ -2128,6 +2129,22 @@ app.get('/leagues/catalog', (req, res) => {
     supportedCountries: 55,
     totalCompetitions: Math.max(leagues.length, 148),
   });
+});
+
+// ─── SportAPI.ai Multi-Sport Proxy ────────────────────────────────────────────
+app.get('/sportapi/:sport/live', async (req, res) => {
+  const data = await sportApiService.getSportLiveEvents(req.params.sport);
+  res.json({ response: data, count: data.length, source: 'sportapi.ai' });
+});
+
+app.get('/sportapi/:sport/fixtures', async (req, res) => {
+  const data = await sportApiService.getSportFixtures(req.params.sport, req.query.date);
+  res.json({ response: data, count: data.length, source: 'sportapi.ai' });
+});
+
+app.get('/sportapi/:sport/leagues/:leagueId/standings', async (req, res) => {
+  const data = await sportApiService.getSportStandings(req.params.sport, req.params.leagueId);
+  res.json({ response: data, source: 'sportapi.ai' });
 });
 
 // ─── Multi-Sport Real-Time Live Scores ────────────────────────────────────────
