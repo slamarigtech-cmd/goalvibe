@@ -2209,7 +2209,7 @@ app.get('/', (req, res) => {
   <div class="card">
     <div class="badge">Official App Portal</div>
     <h1>goalvibe</h1>
-    <p>goalvibe by <strong>Asdevelopments LTD</strong> delivers lightning-fast real-time football scores, verified starting lineups, interactive 2D pitch views, in-depth match statistics, AI match forecasts, and an official TV & video highlights guide.</p>
+    <p>goalvibe by <strong>Slamari Global Tech</strong> delivers lightning-fast real-time football scores, verified starting lineups, interactive 2D pitch views, in-depth match statistics, AI match forecasts, and an official TV & video highlights guide.</p>
     
     <div class="features">
       <div class="feat-card">
@@ -2238,7 +2238,7 @@ app.get('/', (req, res) => {
     </div>
 
     <footer>
-      &copy; 2026 Asdevelopments LTD. All rights reserved. &bull; Contact: support@asdevelopments.com
+      &copy; 2026 Slamari Global Tech. All rights reserved. &bull; Contact: info@slamari.com.ng
     </footer>
   </div>
 </body>
@@ -2287,7 +2287,7 @@ const renderTerms = (req, res) => {
     <h1>Terms of Service for goalvibe</h1>
     <div class="updated">Last updated: November 2026</div>
 
-    <p>Welcome to goalvibe. By accessing, downloading, or using the goalvibe mobile application ("the App"), provided by <strong>Asdevelopments LTD</strong> ("we", "our", or "us"), you agree to be bound by these Terms of Service ("Terms").</p>
+    <p>Welcome to goalvibe. By accessing, downloading, or using the goalvibe mobile application ("the App"), provided by <strong>Slamari Global Tech</strong> ("we", "our", or "us"), you agree to be bound by these Terms of Service ("Terms").</p>
 
     <h2>1. Sports Data & Information Service Disclaimer</h2>
     <p>goalvibe delivers real-time football scores, match fixtures, lineups, statistics, and sports broadcasting information for personal, informational, and entertainment purposes only.</p>
@@ -2305,7 +2305,7 @@ const renderTerms = (req, res) => {
     </ul>
 
     <h2>3. Intellectual Property & Nominative Reference</h2>
-    <p>All software, proprietary algorithms, designs, and content within goalvibe are the intellectual property of Asdevelopments LTD.</p>
+    <p>All software, proprietary algorithms, designs, and content within goalvibe are the intellectual property of Slamari Global Tech.</p>
     <p>All club names, crests, competition titles, and third-party trademarks referenced in the App belong strictly to their respective owners and are displayed exclusively for factual identification and reporting purposes under fair use doctrine. goalvibe is an independent application and is not sponsored by or affiliated with any football club, league, or federation unless explicitly stated.</p>
 
     <h2>4. In-App Advertisements</h2>
@@ -2315,11 +2315,11 @@ const renderTerms = (req, res) => {
     <p>You may elect to receive push notifications for goal updates, kickoff reminders, and breaking news. You can manage or disable push notifications at any time directly through the App settings or your device system settings.</p>
 
     <h2>6. Limitation of Liability</h2>
-    <p>In no event shall Asdevelopments LTD or its affiliates be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your use of or inability to use the App.</p>
+    <p>In no event shall Slamari Global Tech or its affiliates be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your use of or inability to use the App.</p>
 
     <h2>7. Contact Information</h2>
     <p>For questions or legal inquiries regarding these Terms of Service, please contact:</p>
-    <p><strong>Asdevelopments LTD</strong><br>Email: <code>support@asdevelopments.com</code></p>
+    <p><strong>Slamari Global Tech</strong><br>Email: <code>info@slamari.com.ng</code></p>
   </div>
 </body>
 </html>`);
@@ -2358,7 +2358,7 @@ const renderPrivacy = (req, res) => {
     <h1>Privacy Policy for goalvibe</h1>
     <div class="updated">Last updated: November 2026</div>
 
-    <p>goalvibe ("we", "our", or "us"), provided by <strong>Asdevelopments LTD</strong>, is dedicated to protecting your privacy. This Privacy Policy describes how your information is handled when using our mobile application.</p>
+    <p>goalvibe ("we", "our", or "us"), provided by <strong>Slamari Global Tech</strong>, is dedicated to protecting your privacy. This Privacy Policy describes how your information is handled when using our mobile application.</p>
 
     <h2>1. Information We Collect</h2>
     <p>We collect minimal data required to provide real-time sports updates:</p>
@@ -2382,7 +2382,7 @@ const renderPrivacy = (req, res) => {
     <p>Our app does not address anyone under the age of 13. We do not knowingly collect personally identifiable information from children.</p>
 
     <h2>5. Contact Us</h2>
-    <p>If you have any questions or feedback regarding this Privacy Policy, please contact us at: <code>support@asdevelopments.com</code></p>
+    <p>If you have any questions or feedback regarding this Privacy Policy, please contact us at: <code>info@slamari.com.ng</code></p>
   </div>
 </body>
 </html>`);
