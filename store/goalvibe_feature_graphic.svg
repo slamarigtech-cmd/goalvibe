@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071735"/><stop offset=".55" stop-color="#0a3d88"/><stop offset="1" stop-color="#020a1b"/></linearGradient><linearGradient id="blue" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff"/><stop offset=".5" stop-color="#d8f6ff"/><stop offset="1" stop-color="#13c4ff"/></linearGradient></defs>
+<rect width="1024" height="500" fill="url(#bg)"/><g stroke="#48cfff" opacity=".28" fill="none"><path d="M0 130 Q500 -20 1024 130"/><path d="M0 190 Q500 40 1024 190"/><path d="M0 260 Q500 110 1024 260"/></g>
+<g transform="translate(160 170)"><circle r="100" fill="#eff8ff" stroke="#31caff" stroke-width="9"/><path d="M0 -35 36 -10 22 30 -22 30 -36 -10Z" fill="#14376e"/><path d="M0 -100 -35 -72 -38 -38 0 -60 38 -38 35 -72Z M-85 -40 -52 -54 -36 -10 -65 18 -92 -5Z M85 -40 52 -54 36 -10 65 18 92 -5Z M-58 74 -64 35 -22 30 0 64 -24 92Z M58 74 64 35 22 30 0 64 24 92Z" fill="#14376e"/></g>
+<text x="300" y="150" font-family="Arial,sans-serif" font-size="86" font-weight="800" fill="url(#blue)">Goal<tspan fill="#18c9ff">Vibe</tspan></text>
+<text x="305" y="205" font-family="Arial,sans-serif" font-size="28" fill="#e5f5ff">Live Football. Real Vibes.</text>
+<text x="305" y="292" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#fff">LIVE SCORES  •  FIXTURES</text>
+<text x="305" y="338" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#fff">MATCH STATS  •  ALERTS</text>
+<rect x="305" y="378" width="390" height="4" rx="2" fill="#22caff"/><text x="305" y="435" font-family="Arial,sans-serif" font-size="22" fill="#bfeaff">Follow every match. Never miss a moment.</text>
+<g transform="translate(860 255)"><circle r="118" fill="#071329" stroke="#1abfff" stroke-width="5"/><path d="M0 -45 48 -14 30 40 -30 40 -48 -14Z" fill="#f2f8ff"/><path d="M0 -118 -42 -88 -45 -44 0 -68 45 -44 42 -88Z M-104 -50 -60 -62 -48 -14 -80 24 -112 -5Z M104 -50 60 -62 48 -14 80 24 112 -5Z M-70 90 -76 42 -30 40 0 78 -28 108Z M70 90 76 42 30 40 0 78 28 108Z" fill="#17417e"/></g>
+</svg>
