@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../providers/fixture_provider.dart';
 import '../../providers/favorites_provider.dart';
 import '../../widgets/match_card.dart';
@@ -145,8 +146,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                'assets/images/app_logo.png',
+              child: SvgPicture.asset(
+                'assets/images/goalvibe_logo.svg',
                 width: 28,
                 height: 28,
               ),
