@@ -330,8 +330,9 @@ app.get('/providers/status', (req, res) => {
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
       espn: { configured: true },
       theSportsDb: { configured: true },
-      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), baseUrl: sportApiService.SPORTAPI_BASE_URL },
-      sportScore: { configured: true, baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
+      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), role: 'tertiary_fallback', baseUrl: sportApiService.SPORTAPI_BASE_URL },
+      sportScore: { configured: true, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
+      espn: { configured: true, role: 'secondary_fallback' },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
@@ -2197,7 +2198,13 @@ app.get('/sports/live', async (req, res) => {
       })(),
     ];
 
-    const results = await Promise.all([...feeds, ...providerFeeds]);
+    // Provider precedence: SportScore is the primary football feed; ESPN is the first backup; SportAPI.ai is the final configured football fallback.
+    // ESPN's non-football feeds are still included so the all-sports screen retains broad coverage.
+    const results = await Promise.all([
+      ...providerFeeds.slice(0, 1), // SportScore primary
+      ...feeds,                    // ESPN backup for football + primary for other sports
+      ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
+    ]);
     const all = results.flat();
     const scoped = date
       ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
@@ -2230,7 +2237,8 @@ app.get('/sports/live', async (req, res) => {
       counts,
       mode,
       updatedAt: new Date().toISOString(),
-      sources: ['espn', 'sportscore.com', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      sources: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      providerPriority: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
       attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' },
       note: 'SportScore football data is attributed. Provider coverage and update frequency vary.',
     };
