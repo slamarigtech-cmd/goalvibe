@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -230,23 +231,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 160,
-                          height: 160,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent.withValues(alpha: 0.12),
-                            border: Border.all(color: accent.withValues(alpha: 0.35), width: 2),
+                        if (index == 0)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: SvgPicture.asset(
+                              'assets/images/goalvibe_intro.svg',
+                              width: 230,
+                              height: 352,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        else
+                          Container(
+                            width: 160,
+                            height: 160,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: accent.withValues(alpha: 0.12),
+                              border: Border.all(color: accent.withValues(alpha: 0.35), width: 2),
+                            ),
+                            child: Icon(slide['icon'] as IconData, size: 76, color: accent),
                           ),
-                          child: Center(
-                            child: index == 0
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(24),
-                                    child: Image.asset('assets/images/app_logo.png', width: 88, height: 88),
-                                  )
-                                : Icon(slide['icon'] as IconData, size: 76, color: accent),
-                          ),
-                        ),
                         const SizedBox(height: 36),
                         Text(
                           slide['title'] as String,
