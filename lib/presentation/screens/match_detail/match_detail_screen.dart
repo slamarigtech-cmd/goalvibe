@@ -7,6 +7,7 @@ import 'tabs/overview_tab.dart';
 import 'tabs/stats_tab.dart';
 import 'tabs/lineups_tab.dart';
 import 'tabs/h2h_tab.dart';
+import 'match_extra_tabs.dart';
 import '../live_tv/video_player_screen.dart';
 import '../../providers/favorites_provider.dart';
 import '../../providers/fixture_detail_provider.dart';
@@ -41,9 +42,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 4,
+      length: 7,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 3),
+      initialIndex: widget.initialTabIndex.clamp(0, 6),
     );
     if (widget.fixture.isLive) {
       _startLiveRefreshTimer();
@@ -304,12 +305,16 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
           indicatorColor: AppColors.primary,
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
-          isScrollable: false,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: const [
-            Tab(text: 'Overview'),
-            Tab(text: 'Stats'),
+            Tab(text: 'Summary'),
+            Tab(text: 'News'),
+            Tab(text: 'Commentary'),
             Tab(text: 'Lineups'),
+            Tab(text: 'Stats'),
             Tab(text: 'H2H'),
+            Tab(text: 'Table'),
           ],
         ),
       ),
@@ -333,9 +338,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
               controller: _tabController,
               children: [
                 OverviewTab(fixture: widget.fixture),
-                StatsTab(fixture: widget.fixture),
+                MatchNewsTab(fixture: widget.fixture),
+                MatchCommentaryTab(fixture: widget.fixture),
                 LineupsTab(fixture: widget.fixture),
+                StatsTab(fixture: widget.fixture),
                 H2HTab(fixture: widget.fixture),
+                MatchStandingsTab(fixture: widget.fixture),
               ],
             ),
           ),
