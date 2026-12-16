@@ -329,6 +329,8 @@ app.get('/providers/status', (req, res) => {
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
       espn: { configured: true },
       theSportsDb: { configured: true },
+      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY) },
+      multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
 });
