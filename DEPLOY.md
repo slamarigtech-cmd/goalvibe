@@ -32,11 +32,38 @@ git push
 5. Click **"Advanced"** → Add Environment Variables:
    | Key | Value |
    |---|---|
-   | `FOOTBALL_DATA_API_KEY` | `e66fb7e9c7314d7b87075db92962a110` |
-   | `API_FOOTBALL_KEY` | `8698999c8ac04f490232ebc80f1971fe` |
+   | `FOOTBALL_DATA_API_KEY` | Set this in your deployment environment from your provider account |
+   | `API_FOOTBALL_KEY` | Set this in your deployment environment from your provider account |
+   | `YOUTUBE_API_KEY` | Optional; required for YouTube search |
+   | `SPORTAPI_KEY` | Optional; required for SportAPI feeds |
+   | `GROQ_API_KEY` | Optional; enables Groq prediction enrichment |
+   | `GEMINI_API_KEY` | Optional; enables Gemini prediction enrichment |
+   | `FIREBASE_SERVICE_ACCOUNT_JSON` | Optional; backend push notifications |
    | `SELF_PING_URL` | (leave blank for now, set after deploy) |
 6. Click **"Create Web Service"**
 7. Wait ~3 minutes for first deploy
+
+## Secret handling
+
+Store provider credentials and service-account data only in the deployment
+platform's environment settings. Never commit them to source code, `.env` files,
+or app assets. If a server credential was committed, revoke/rotate it with its
+provider; deleting it from the latest revision does not remove it from history.
+
+The Firebase API key in `android/app/google-services.json` is client
+configuration shipped with the Android app, not a private server credential.
+Review its Google Cloud API restrictions, Android package/SHA restrictions,
+and Firebase security rules. Rotate it only if its usage indicates abuse or
+it was configured with unintended access.
+
+## Provider failover
+
+Football endpoints prefer cached or alternate-provider data where available.
+If API-Football returns a quota/rate-limit response, the backend pauses requests
+to that provider with an increasing cooldown and uses ESPN for supported scorer,
+bracket, and league-catalog requests. Other endpoints report the rate limit and
+the fallbacks attempted when no verified substitute data is available. Provider
+configuration and cooldown state are available at `/providers/status`.
 
 ## Step 3: Get Your Render URL
 
