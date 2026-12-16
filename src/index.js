@@ -29,7 +29,7 @@ try {
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
 const { normalizeScoreboardEvent, filterSportsEvents, mergeSportsEvents } = require('./sportsFeed');
-const { mergeObjects, mergeDetailRecords, eventKey } = require('./providerMerge');
+const { mergeObjects, mergeDetailRecords } = require('./providerMerge');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -467,7 +467,7 @@ app.get('/fixtures/live', async (req, res) => {
     providerIds: { apiFootball: String(item.fixture?.id || '') },
   })) : [];
 
-  const merged = mergeDetailRecords([sportScore, espn, sportApi, apiFootball], eventKey);
+  const merged = mergeSportsEvents([sportScore, espn, sportApi, apiFootball]);
   for (const match of merged) {
     match.sources = [...new Set([
       ...(match.sources || []),
