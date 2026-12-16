@@ -9,6 +9,7 @@ import 'services/notification_service.dart';
 import 'services/background_sync_service.dart';
 import 'services/admob_service.dart';
 import 'services/interstitial_ad_service.dart';
+import 'services/app_open_ad_service.dart';
 import 'services/rewarded_ad_service.dart';
 
 import 'presentation/screens/splash/splash_screen.dart';
@@ -17,6 +18,7 @@ import 'presentation/providers/theme_provider.dart';
 // Global ad services
 final interstitialAdService = InterstitialAdService();
 final rewardedAdService = RewardedAdService();
+final appOpenAdService = AppOpenAdService();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,14 +43,39 @@ void main() async {
     interstitialAdService.loadAd();
     rewardedAdService.loadRewardedAd();
     rewardedAdService.loadRewardedInterstitialAd();
+    appOpenAdService.loadAd();
   });
 }
 
-class GoalVibeApp extends ConsumerWidget {
+class GoalVibeApp extends ConsumerStatefulWidget {
   const GoalVibeApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GoalVibeApp> createState() => _GoalVibeAppState();
+}
+
+class _GoalVibeAppState extends ConsumerState<GoalVibeApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) appOpenAdService.showAdIfAvailable();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    appOpenAdService.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
