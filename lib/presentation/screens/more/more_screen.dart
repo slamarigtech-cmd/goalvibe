@@ -150,7 +150,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             subtitle: Text(themeMode == ThemeMode.dark ? 'Dark Mode (Active)' : 'Light Mode (Active)'),
             trailing: Switch(
               value: themeMode == ThemeMode.dark,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) {
                 ref.read(themeModeProvider.notifier).setThemeMode(val ? ThemeMode.dark : ThemeMode.light);
               },
@@ -264,7 +264,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             title: const Text('Match & News Alerts'),
             subtitle: const Text('Receive background alerts even when app is closed'),
             value: _notificationsEnabled,
-            activeColor: AppColors.primary,
+            activeThumbColor: AppColors.primary,
             onChanged: (val) async {
               setState(() => _notificationsEnabled = val);
               final messenger = ScaffoldMessenger.of(context);
@@ -285,7 +285,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Lineups Announced Alerts', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Alert ~45m before kickoff when starting XIs drop', style: TextStyle(fontSize: 12)),
               value: _lineupAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _lineupAlertsEnabled = val);
                 await _favoritesService.setLineupAlertsEnabled(val);
@@ -295,7 +295,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Match Kickoff Reminders', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Alert right before your clubs kick off', style: TextStyle(fontSize: 12)),
               value: _kickoffAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _kickoffAlertsEnabled = val);
                 await _favoritesService.setKickoffAlertsEnabled(val);
@@ -305,7 +305,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Live Goal Alerts', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Instant score & goal updates', style: TextStyle(fontSize: 12)),
               value: _goalAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _goalAlertsEnabled = val);
                 await _favoritesService.setGoalAlertsEnabled(val);
@@ -315,7 +315,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Half-Time Alerts', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Notify when a followed match reaches half-time', style: TextStyle(fontSize: 12)),
               value: _halfTimeAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _halfTimeAlertsEnabled = val);
                 await _favoritesService.setHalfTimeAlertsEnabled(val);
@@ -325,7 +325,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Full-Time Alerts', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Notify when a followed match is completed', style: TextStyle(fontSize: 12)),
               value: _fullTimeAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _fullTimeAlertsEnabled = val);
                 await _favoritesService.setFullTimeAlertsEnabled(val);
@@ -335,7 +335,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Red Card Alerts', style: TextStyle(fontSize: 14)),
               subtitle: const Text('Show red-card alerts while viewing a match centre', style: TextStyle(fontSize: 12)),
               value: _redCardAlertsEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _redCardAlertsEnabled = val);
                 await _favoritesService.setRedCardAlertsEnabled(val);
@@ -345,7 +345,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               title: const Text('Daily Top AI Match Forecast', style: TextStyle(fontSize: 14)),
               subtitle: const Text('High-confidence match forecasts & tactical alerts', style: TextStyle(fontSize: 12)),
               value: _aiDigestEnabled,
-              activeColor: AppColors.primary,
+              activeThumbColor: AppColors.primary,
               onChanged: (val) async {
                 setState(() => _aiDigestEnabled = val);
                 await _favoritesService.setAiDigestAlertsEnabled(val);
