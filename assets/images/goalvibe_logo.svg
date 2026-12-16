@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">GoalVibe</title><desc id="desc">A football with blue speed trails on a deep navy background.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#123A91"/><stop offset=".52" stop-color="#071A3D"/><stop offset="1" stop-color="#030A1B"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#63E6FF"/><stop offset=".48" stop-color="#079BFF"/><stop offset="1" stop-color="#174BFF"/></linearGradient>
+ <linearGradient id="ball" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B8D8FF"/></linearGradient>
+ <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<rect x="5" y="5" width="502" height="502" rx="108" fill="none" stroke="#168BFF" stroke-opacity=".8" stroke-width="7"/>
+<path d="M62 305C120 257 160 211 209 165" fill="none" stroke="url(#blue)" stroke-width="20" stroke-linecap="round" filter="url(#glow)"/>
+<path d="M54 351C124 305 170 270 221 222" fill="none" stroke="#0E8DFF" stroke-width="12" stroke-linecap="round" opacity=".9"/>
+<path d="M83 386C151 348 193 317 241 277" fill="none" stroke="#56DFFF" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+<circle cx="292" cy="201" r="112" fill="none" stroke="url(#blue)" stroke-width="13" opacity=".95"/>
+<circle cx="292" cy="201" r="91" fill="url(#ball)" stroke="#E8F5FF" stroke-width="5"/>
+<path d="M292 150l35 25-13 41h-44l-13-41z" fill="#102B59"/>
+<path d="M292 110l-37 23-5 42 33-25 35 25 8-42zM200 191l39-16 13 41-31 27-29-24zM355 191l-39-16-13 41 31 27 29-24zM242 283l-6-40 34-26 22 14-12 40zM342 283l6-40-34-26-22 14 12 40z" fill="#163D78"/>
+<path d="M170 99C211 50 271 35 326 48" fill="none" stroke="#72E8FF" stroke-width="8" stroke-linecap="round" opacity=".8"/>
+</svg>
