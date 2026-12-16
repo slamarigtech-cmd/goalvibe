@@ -28,7 +28,7 @@ try {
 }
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
-const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
+const { normalizeScoreboardEvent, filterSportsEvents, mergeSportsEvents } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -2223,23 +2223,12 @@ app.get('/sports/live', async (req, res) => {
       ...feeds,                    // ESPN backup for football + primary for other sports
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
-    const all = results.flat();
-    const scoped = date
-      ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
-      : all;
-
-    // Deduplicate cross-provider fixtures by normalized participants and kickoff date.
-    const seen = new Set();
-    const deduplicated = scoped.filter((event) => {
-      const key = [
-        String(event.homeName || '').trim().toLowerCase(),
-        String(event.awayName || '').trim().toLowerCase(),
-        String(event.date || '').slice(0, 10),
-      ].join('|');
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // Merge in explicit priority order. SportScore owns populated fields; ESPN and
+    // SportAPI.ai fill gaps instead of being discarded as duplicate fixtures.
+    const merged = mergeSportsEvents(results);
+    const deduplicated = date
+      ? merged.filter((event) => String(event.date || '').slice(0, 10) === date)
+      : merged;
 
     const response = mode === 'all'
       ? deduplicated
@@ -2256,6 +2245,7 @@ app.get('/sports/live', async (req, res) => {
       mode,
       updatedAt: new Date().toISOString(),
       sources: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      mergePolicy: 'primary-provider-values-preserved; backup-providers-fill-missing-fields',
       providerPriority: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
       attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' },
       note: 'SportScore football data is attributed. Provider coverage and update frequency vary.',
