@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -63,7 +63,7 @@ class RatingService {
         backgroundColor: const Color(0xFF1B202A),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: const Color(0xFF00D084).withOpacity(0.3), width: 1.2),
+          side: BorderSide(color: const Color(0xFF00D084).withValues(alpha: 0.3), width: 1.2),
         ),
         contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
         content: Column(
@@ -72,7 +72,7 @@ class RatingService {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFF00D084).withOpacity(0.12),
+                color: const Color(0xFF00D084).withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -104,7 +104,7 @@ class RatingService {
               'Your rating helps us keep delivering fast live scores, AI match predictions, and deep tactical statistics. It only takes a second!',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.75),
+                color: Colors.white.withValues(alpha: 0.75),
                 fontSize: 13,
                 height: 1.4,
               ),
@@ -151,7 +151,7 @@ class RatingService {
                       },
                       child: Text(
                         'Remind Later',
-                        style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
                       ),
                     ),
                   ),
@@ -165,7 +165,7 @@ class RatingService {
                       },
                       child: Text(
                         'Not Now',
-                        style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 12),
                       ),
                     ),
                   ),
