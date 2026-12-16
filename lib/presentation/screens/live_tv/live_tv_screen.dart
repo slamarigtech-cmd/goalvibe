@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/stream_provider.dart';
@@ -141,19 +141,19 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen> {
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [AppColors.secondary, AppColors.secondary.withOpacity(0.7)],
+                      colors: [AppColors.secondary, AppColors.secondary.withValues(alpha: 0.7)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.15),
+                          color: AppColors.primary.withValues(alpha: 0.15),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(Icons.live_tv_rounded, color: AppColors.primary, size: 30),
@@ -255,7 +255,7 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen> {
                                     gradient: LinearGradient(
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
-                                      colors: [Colors.transparent, Colors.black.withOpacity(0.85)],
+                                      colors: [Colors.transparent, Colors.black.withValues(alpha: 0.85)],
                                     ),
                                   ),
                                 ),
@@ -292,11 +292,11 @@ class _LiveTvScreenState extends ConsumerState<LiveTvScreen> {
                                       width: 54,
                                       height: 54,
                                       decoration: BoxDecoration(
-                                        color: AppColors.primary.withOpacity(0.9),
+                                        color: AppColors.primary.withValues(alpha: 0.9),
                                         shape: BoxShape.circle,
                                         boxShadow: [
                                           BoxShadow(
-                                            color: AppColors.primary.withOpacity(0.4),
+                                            color: AppColors.primary.withValues(alpha: 0.4),
                                             blurRadius: 12,
                                           ),
                                         ],
