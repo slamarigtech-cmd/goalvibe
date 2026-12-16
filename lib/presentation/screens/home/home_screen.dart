@@ -417,7 +417,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     _followingOnly ? 'No live matches for your followed teams' : 'No live matches at the moment',
                     style: TextStyle(
                         color: Colors.white70,
