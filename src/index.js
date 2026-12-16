@@ -1337,7 +1337,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const espnStats = providerResults[0].status === 'fulfilled' ? providerResults[0].value : [];
   const apiStats = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
   const response = mergeDetailRecords([espnStats, apiStats], (item) =>
-    item.team?.id && item.type ? `${item.team.id}:${String(item.type).toLowerCase()}` : null,
+    item.team?.name && item.type ? `${String(item.team.name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}:${String(item.type).toLowerCase()}` : (item.team?.id && item.type ? `${item.team.id}:${String(item.type).toLowerCase()}` : null),
   );
   if (!response.length) {
     return res.status(503).json({
@@ -1379,7 +1379,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   const apiLineups = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
   const byTeam = new Map();
   for (const lineup of [...espnLineups, ...apiLineups]) {
-    const key = String(lineup.team?.id || lineup.team?.name || '');
+    const key = String(lineup.team?.name || lineup.team?.id || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (!key) continue;
     const current = byTeam.get(key);
     if (!current) {
@@ -1442,7 +1442,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const apiEvents = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
   const response = mergeDetailRecords([espnEvents, apiEvents], (item) => {
     const minute = item.time?.elapsed ?? item.time ?? item.elapsed ?? '';
-    const team = item.team?.id ?? item.team?.name ?? '';
+    const team = item.team?.name ?? item.team?.id ?? '';
     const player = item.player?.id ?? item.player?.name ?? item.player?.id ?? '';
     const type = item.type ?? '';
     const detail = item.detail ?? '';
