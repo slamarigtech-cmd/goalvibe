@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -235,8 +235,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           height: 160,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: accent.withOpacity(0.12),
-                            border: Border.all(color: accent.withOpacity(0.35), width: 2),
+                            color: accent.withValues(alpha: 0.12),
+                            border: Border.all(color: accent.withValues(alpha: 0.35), width: 2),
                           ),
                           child: Center(
                             child: index == 0
@@ -374,7 +374,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withOpacity(0.35),
+                          color: AppColors.primary.withValues(alpha: 0.35),
                           blurRadius: 16,
                           spreadRadius: 2,
                         ),
@@ -514,7 +514,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             duration: const Duration(milliseconds: 180),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? AppColors.primary.withOpacity(0.18)
+                                  ? AppColors.primary.withValues(alpha: 0.18)
                                   : AppColors.cardBackground,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
