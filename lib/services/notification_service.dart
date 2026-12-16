@@ -186,7 +186,8 @@ class NotificationService {
   Future<void> _configureLocalTimezone() async {
     tz.initializeTimeZones();
     try {
-      final String tzName = await FlutterTimezone.getLocalTimezone();
+      final timezoneInfo = await FlutterTimezone.getLocalTimezone();
+      final String tzName = timezoneInfo.identifier;
       tz.setLocalLocation(tz.getLocation(tzName));
       debugPrint('Configured local timezone: $tzName');
       return;
@@ -550,8 +551,6 @@ class NotificationService {
         scheduledDate,
         notificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: 'match|$matchId|$homeTeam|$awayTeam|0|0|NS|0',
       );
     } catch (e) {
@@ -600,8 +599,6 @@ class NotificationService {
         scheduledDate,
         notificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: 'match|$matchId|$homeTeam|$awayTeam|0|0|NS|2',
       );
     } catch (e) {
