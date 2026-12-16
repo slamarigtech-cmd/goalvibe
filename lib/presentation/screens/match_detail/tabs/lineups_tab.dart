@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/entities/fixture.dart';
 import '../../../../domain/entities/lineup.dart';
@@ -155,7 +155,7 @@ class _LineupsTabState extends ConsumerState<LineupsTab>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.2),
+                    color: AppColors.primary.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
@@ -246,8 +246,8 @@ class _LineupsTabState extends ConsumerState<LineupsTab>
                 leading: CircleAvatar(
                   radius: 14,
                   backgroundColor: isHome
-                      ? AppColors.primary.withOpacity(0.2)
-                      : Colors.orangeAccent.withOpacity(0.2),
+                      ? AppColors.primary.withValues(alpha: 0.2)
+                      : Colors.orangeAccent.withValues(alpha: 0.2),
                   child: Text(
                     player.number != null ? '${player.number}' : '-',
                     style: TextStyle(
