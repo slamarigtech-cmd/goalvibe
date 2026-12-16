@@ -2138,13 +2138,16 @@ app.get('/sports/live', async (req, res) => {
     );
 
     const all = results.flat();
+    const scoped = date
+      ? all.filter((event) => String(event.date).slice(0, 10) === date)
+      : all;
     const response = mode === 'all'
-      ? all.filter((event) => !date || String(event.date).slice(0, 10) === date)
-      : filterSportsEvents(all, mode, date);
+      ? scoped
+      : filterSportsEvents(scoped, mode);
     const counts = {
-      live: all.filter((event) => event.isLive).length,
-      upcoming: all.filter((event) => event.isUpcoming).length,
-      results: all.filter((event) => event.isFinished).length,
+      live: scoped.filter((event) => event.isLive).length,
+      upcoming: scoped.filter((event) => event.isUpcoming).length,
+      results: scoped.filter((event) => event.isFinished).length,
     };
     res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     return res.json({
