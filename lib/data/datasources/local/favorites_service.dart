@@ -32,7 +32,8 @@ class FavoritesService {
   List<int> getFavoriteLeagues() {
     try {
       if (Hive.isBoxOpen(boxName)) {
-        return _box.get('leagues', defaultValue: <int>[])!.cast<int>();
+        final raw = _box.get('favorite_leagues', defaultValue: <int>[]);
+        return List<int>.from(raw as List);
       }
     } catch (_) {}
     return [];
@@ -227,16 +228,6 @@ class FavoritesService {
     } catch (_) {}
   }
   
-  List<int> getFavoriteLeagues() {
-    try {
-      if (Hive.isBoxOpen(boxName)) {
-        final raw = _box.get('favorite_leagues', defaultValue: <int>[]);
-        return List<int>.from(raw as List);
-      }
-    } catch (_) {}
-    return [];
-  }
-
   Future<void> toggleFavoriteLeague(int leagueId) async {
     if (!Hive.isBoxOpen(boxName)) return;
     final leagues = getFavoriteLeagues();
