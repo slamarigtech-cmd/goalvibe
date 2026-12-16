@@ -1419,7 +1419,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
     })(),
     (async () => {
       if (!API_FOOTBALL_KEY) return [];
-      const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: fixtureId } });
+      const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: apiFixtureId } });
       return r.data?.response || [];
     })(),
   ]);
@@ -1485,7 +1485,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
     })(),
     (async () => {
       if (!API_FOOTBALL_KEY) return [];
-      const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: fixtureId } });
+      const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: apiFixtureId } });
       return r.data?.response || [];
     })(),
   ]);
@@ -1494,7 +1494,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const response = mergeDetailRecords([espnEvents, apiEvents], (item) => {
     const minute = item.time?.elapsed ?? item.time ?? item.elapsed ?? '';
     const team = item.team?.name ?? item.team?.id ?? '';
-    const player = item.player?.id ?? item.player?.name ?? item.player?.id ?? '';
+    const player = item.player?.id ?? item.player?.name ?? '';
     const type = item.type ?? '';
     const detail = item.detail ?? '';
     return team && (minute !== '' || player || detail) ? [minute, team, player, type, detail].join(':').toLowerCase() : null;
