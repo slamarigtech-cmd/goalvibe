@@ -2,6 +2,13 @@
 
 GoalVibe is a Flutter live-sports companion with fixtures, live scores, match centre, player information, notifications, video playback and advertising integrations.
 
+## Sports data providers
+
+- SportScore football feed is integrated into the multi-sport live screen and requires visible “Powered by SportScore” attribution.
+- SportAPI.ai football fixtures are integrated as an additional source when `SPORTAPI_KEY` is configured on the backend.
+- Provider API keys remain server-side; the Flutter app calls the GoalVibe backend only.
+- SportScore's free developer tier advertises approximately 10,000 requests per 24 hours per IP. SportAPI.ai's free tier currently advertises 1,000 requests per day and 7,000 per month. Limits and provider coverage can change; check each provider's current terms.
+
 ## Video streaming
 
 - Native playback for directly supplied HLS (.m3u8) and MP4-compatible URLs.
