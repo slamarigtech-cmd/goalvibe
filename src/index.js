@@ -472,7 +472,6 @@ app.get('/fixtures/live', async (req, res) => {
     match.sources = [...new Set([
       ...(match.sources || []),
       ...(match.providerIds?.espn ? ['espn'] : []),
-      ...(match.providerIds?.sportapi?.ai ? ['sportapi.ai'] : []),
       ...(match.providerIds?.['sportapi.ai'] ? ['sportapi.ai'] : []),
       ...(match.providerIds?.['api-football'] ? ['api-football'] : []),
     ])];
@@ -1306,7 +1305,7 @@ async function findMatch(fixtureId) {
 
   // Try ESPN match summary
   try {
-    const summary = await espnService.getMatchSummary(fixtureId);
+    const summary = await espnService.getMatchSummary(espnFixtureId);
     if (summary && summary.header) {
       const comp = summary.header.competitions?.[0];
       if (comp) {
@@ -1363,6 +1362,9 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
+  const knownMatch = MATCH_LOOKUP.get(Number(fixtureId));
+  const espnFixtureId = knownMatch?.providerIds?.espn || fixtureId;
+  const apiFixtureId = knownMatch?.providerIds?.['api-football'] || fixtureId;
   const providerResults = await Promise.allSettled([
     (async () => {
       const summary = await espnService.getMatchSummary(fixtureId);
