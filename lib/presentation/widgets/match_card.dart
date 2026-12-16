@@ -176,7 +176,7 @@ class MatchCard extends StatelessWidget {
   }
 
   Widget _buildScore() {
-    if (fixture.statusShort == 'NS') {
+    if (fixture.isUpcoming) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
