@@ -9,8 +9,8 @@ class Fixture extends Equatable {
   final DateTime date;
   final int timestamp;
 
-  final String statusLong; // "Match Finished"
-  final String statusShort; // "FT", "1H", "NS"
+  final String statusLong;
+  final String statusShort;
   final int? elapsed;
 
   final League league;
@@ -44,33 +44,26 @@ class Fixture extends Equatable {
     this.scoreFulltimeAway,
   });
 
-  bool get isLive {
-    return ['1H', 'HT', '2H', 'ET', 'BT', 'P', 'SUSP', 'INT', 'LIVE']
-        .contains(statusShort);
-  }
+  String get _normalizedStatus => statusShort.trim().toUpperCase();
 
-  bool get isFinished {
-    return ['FT', 'AET', 'PEN'].contains(statusShort);
-  }
+  bool get isLive => const {
+        '1H', 'HT', '2H', 'ET', 'BT', 'P', 'SUSP', 'INT', 'LIVE',
+        'IN_PLAY', 'PAUSED', 'HALF_TIME', 'EXTRA_TIME', 'PEN_LIVE',
+      }.contains(_normalizedStatus);
 
-  bool get isUpcoming {
-    return ['NS', 'TBD'].contains(statusShort);
-  }
+  bool get isFinished => const {
+        'FT', 'AET', 'PEN', 'AWD', 'WO', 'FINISHED', 'MATCH FINISHED',
+      }.contains(_normalizedStatus) ||
+      statusLong.trim().toLowerCase() == 'match finished';
+
+  bool get isUpcoming => const {
+        'NS', 'TBD', 'SCHEDULED', 'TIMED', 'NOT STARTED',
+      }.contains(_normalizedStatus) ||
+      statusLong.trim().toLowerCase() == 'not started';
 
   @override
   List<Object?> get props => [
-        id,
-        referee,
-        timezone,
-        date,
-        timestamp,
-        statusLong,
-        statusShort,
-        elapsed,
-        league,
-        homeTeam,
-        awayTeam,
-        goalsHome,
-        goalsAway
+        id, referee, timezone, date, timestamp, statusLong, statusShort,
+        elapsed, league, homeTeam, awayTeam, goalsHome, goalsAway,
       ];
 }
