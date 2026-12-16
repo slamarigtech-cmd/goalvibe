@@ -55,6 +55,7 @@ class FixtureNotifier extends StateNotifier<AsyncValue<List<Fixture>>> {
   final GetLiveFixtures getLiveFixtures;
   Timer? _autoRefreshTimer;
   final Map<int, String> _lastKnownScores = {};
+  final Map<int, String> _lastKnownStatuses = {};
 
   // Auto-refresh interval: 4 seconds for ultra-fast instant live scores
   static const Duration _refreshInterval = Duration(seconds: 4);
@@ -107,10 +108,23 @@ class FixtureNotifier extends StateNotifier<AsyncValue<List<Fixture>>> {
           }
         }
 
-        // Cache latest score snapshots
+        // Detect half-time and full-time transitions for followed teams.
         for (final f in fixtures) {
+          final previousStatus = _lastKnownStatuses[f.id];
+          final currentStatus = f.statusShort.trim().toUpperCase();
+          final followedTeams = favService.getFavoriteTeams();
+          final isFollowed = followedTeams.contains(f.homeTeam.id) || followedTeams.contains(f.awayTeam.id);
+          if (previousStatus != null && previousStatus != currentStatus && isFollowed && favService.areNotificationsEnabled()) {
+            if (currentStatus == 'HT' && favService.areHalfTimeAlertsEnabled()) {
+              NotificationService().showInstantAlert(id: f.id + 11000, title: 'HALF-TIME • ' + f.homeTeam.name + ' vs ' + f.awayTeam.name, body: 'Half-time score: ' + (f.goalsHome?.toString() ?? '-') + ' - ' + (f.goalsAway?.toString() ?? '-'), payload: 'match|' + f.id.toString() + '|' + f.homeTeam.name + '|' + f.awayTeam.name + '|' + (f.goalsHome?.toString() ?? '') + '|' + (f.goalsAway?.toString() ?? '') + '|HT|0');
+            }
+            if (const {'FT', 'AET', 'PEN', 'AWD', 'WO'}.contains(currentStatus) && favService.areFullTimeAlertsEnabled()) {
+              NotificationService().showInstantAlert(id: f.id + 12000, title: 'FULL-TIME • ' + f.homeTeam.name + ' vs ' + f.awayTeam.name, body: 'Final score: ' + (f.goalsHome?.toString() ?? '-') + ' - ' + (f.goalsAway?.toString() ?? '-'), payload: 'match|' + f.id.toString() + '|' + f.homeTeam.name + '|' + f.awayTeam.name + '|' + (f.goalsHome?.toString() ?? '') + '|' + (f.goalsAway?.toString() ?? '') + '|FT|0');
+            }
+          }
+          _lastKnownStatuses[f.id] = currentStatus;
           if (f.goalsHome != null && f.goalsAway != null) {
-            _lastKnownScores[f.id] = '${f.goalsHome}-${f.goalsAway}';
+            _lastKnownScores[f.id] = f.goalsHome.toString() + '-' + f.goalsAway.toString();
           }
         }
 
