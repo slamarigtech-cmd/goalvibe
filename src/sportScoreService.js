@@ -1,0 +1,55 @@
+'use strict';
+
+const axios = require('axios');
+
+const SPORT_SCORE_BASE_URL = 'https://sportscore.com';
+const client = axios.create({
+  baseURL: SPORT_SCORE_BASE_URL,
+  timeout: 9000,
+  headers: { Accept: 'application/json' },
+});
+
+function normalizeMatch(match) {
+  const rawStatus = String(match.status || '').toLowerCase();
+  const statusText = match.status_text || match.status || 'Unknown';
+  const isLive = ['live', 'inplay', 'in_play', '1h', '2h', 'ht', 'et'].includes(rawStatus);
+  const isFinished = ['finished', 'complete', 'completed', 'ft', 'aet', 'pens'].includes(rawStatus);
+  const isUpcoming = !isLive && !isFinished &&
+    !['postponed', 'cancelled', 'canceled', 'abandoned'].includes(rawStatus);
+  const date = match.time || match.date || null;
+  const homeName = match.home || match.home_name || '';
+  const awayName = match.away || match.away_name || '';
+  if (!homeName || !awayName || !date || !Number.isFinite(Date.parse(date))) return null;
+
+  const matchUrl = match.url ? new URL(match.url, SPORT_SCORE_BASE_URL).toString() : null;
+  return {
+    id: matchUrl || `${homeName}-${awayName}-${date}`,
+    sport: 'Football',
+    league: match.competition || match.league || 'Football',
+    name: `${homeName} vs ${awayName}`,
+    date: new Date(date).toISOString(),
+    statusShort: statusText,
+    isLive,
+    isFinished,
+    isUpcoming,
+    homeName,
+    homeLogo: match.home_logo || '',
+    homeScore: match.home_score == null ? null : String(match.home_score),
+    awayName,
+    awayLogo: match.away_logo || '',
+    awayScore: match.away_score == null ? null : String(match.away_score),
+    source: 'sportscore.com',
+    matchUrl,
+  };
+}
+
+async function getFootballMatches(limit = 50) {
+  const response = await client.get('/api/widget/matches/', {
+    params: { sport: 'football', limit: Math.min(Math.max(Number(limit) || 50, 1), 50), src: 'goalvibe' },
+  });
+  const matches = response.data?.matches || [];
+  if (!Array.isArray(matches)) throw new Error('SportScore returned an invalid matches response.');
+  return matches.map(normalizeMatch).filter(Boolean);
+}
+
+module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, normalizeMatch };
