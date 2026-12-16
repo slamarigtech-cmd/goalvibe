@@ -52,4 +52,6 @@ function filterSportsEvents(events, mode, date) {
   });
 }
 
-module.exports = { normalizeScoreboardEvent, filterSportsEvents };
+const { mergeSportsEvents } = require('./providerMerge');
+
+module.exports = { normalizeScoreboardEvent, filterSportsEvents, mergeSportsEvents };
