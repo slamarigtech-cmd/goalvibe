@@ -6,7 +6,26 @@ const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
-const sportScoreService = require('./sportScoreService');
+// Keep the API bootable if a deployment omits the optional SportScore module.
+// The tracked module is expected in src/sportScoreService.js; this guard prevents
+// one missing provider file from taking down every backend endpoint.
+let sportScoreService;
+let sportScoreModuleError = null;
+try {
+  sportScoreService = require('./sportScoreService');
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND' || !String(error.message).includes('./sportScoreService')) throw error;
+  sportScoreModuleError = error.message;
+  sportScoreService = {
+    SPORT_SCORE_BASE_URL: 'https://sportscore.com',
+    async getFootballMatches() {
+      const unavailable = new Error('SportScore module is missing from this deployment. Redeploy the latest repository commit.');
+      unavailable.code = 'SPORTSCORE_MODULE_MISSING';
+      throw unavailable;
+    },
+  };
+  console.error('[provider] SportScore module unavailable:', error.message);
+}
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
 const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
@@ -331,7 +350,7 @@ app.get('/providers/status', (req, res) => {
       espn: { configured: true, role: 'secondary_fallback' },
       theSportsDb: { configured: true },
       sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), role: 'tertiary_fallback', baseUrl: sportApiService.SPORTAPI_BASE_URL },
-      sportScore: { configured: true, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
+      sportScore: { configured: !sportScoreModuleError, available: !sportScoreModuleError, error: sportScoreModuleError, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
