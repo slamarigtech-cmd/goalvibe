@@ -13,32 +13,33 @@ class MatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLive = fixture.isLive;
+    final live = fixture.isLive;
+    final upcoming = fixture.isUpcoming;
+    final scoreAvailable = fixture.goalsHome != null && fixture.goalsAway != null;
+    final status = live
+        ? (fixture.elapsed != null ? "${fixture.elapsed}'" : 'LIVE')
+        : upcoming
+            ? DateFormat('HH:mm').format(fixture.date.toLocal())
+            : fixture.statusShort;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: isLive
-              ? AppColors.primary.withOpacity(0.45)
-              : AppColors.border,
-          width: isLive ? 1.2 : 1,
+          color: live ? AppColors.primary.withValues(alpha: 0.58) : AppColors.border,
+          width: live ? 1.25 : 0.85,
         ),
-        boxShadow: isLive
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withOpacity(0.08),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ]
+        boxShadow: live
+            ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))]
             : null,
       ),
       child: Material(
         color: Colors.transparent,
+        borderRadius: BorderRadius.circular(19),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(19),
           onTap: () {
             interstitialAdService.showAdWithFrequencyCap(
               onDismissed: () {
@@ -50,12 +51,108 @@ class MatchCard extends StatelessWidget {
             );
           },
           child: Padding(
-            padding: const EdgeInsets.all(14.0),
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
             child: Column(
               children: [
-                _buildHeader(),
+                Row(
+                  children: [
+                    if (fixture.league.logoUrl.isNotEmpty)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: CachedNetworkImage(
+                          imageUrl: fixture.league.logoUrl,
+                          width: 19,
+                          height: 19,
+                          fit: BoxFit.contain,
+                          errorWidget: (_, __, ___) => const Icon(Icons.emoji_events_outlined, size: 17, color: AppColors.textMuted),
+                        ),
+                      )
+                    else
+                      const Icon(Icons.emoji_events_outlined, size: 17, color: AppColors.textMuted),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        fixture.league.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (live) ...[
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: live ? AppColors.accent.withValues(alpha: 0.13) : AppColors.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: live ? AppColors.accent.withValues(alpha: 0.35) : AppColors.border),
+                      ),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          color: live ? AppColors.accent : AppColors.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 17),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: _Team(team: fixture.homeTeam.name, logo: fixture.homeTeam.logoUrl)),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          scoreAvailable ? '${fixture.goalsHome}  -  ${fixture.goalsAway}' : (upcoming ? 'VS' : '—'),
+                          style: TextStyle(
+                            color: live ? Colors.white : AppColors.textPrimary,
+                            fontSize: live || !upcoming ? 23 : 17,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.6,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          live ? 'IN PLAY' : upcoming ? DateFormat('d MMM').format(fixture.date.toLocal()) : 'FULL TIME',
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: _Team(team: fixture.awayTeam.name, logo: fixture.awayTeam.logoUrl)),
+                  ],
+                ),
                 const SizedBox(height: 14),
-                _buildMatchRow(),
+                Container(height: 1, color: AppColors.border.withValues(alpha: 0.7)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(live ? Icons.graphic_eq_rounded : Icons.sports_soccer_rounded, size: 14, color: live ? AppColors.info : AppColors.textMuted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        live ? 'Follow live match updates' : upcoming ? 'Match centre and kickoff details' : 'View match report and statistics',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.textMuted, fontSize: 10, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 18),
+                  ],
+                ),
               ],
             ),
           ),
@@ -63,163 +160,44 @@ class MatchCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildHeader() {
-    return Row(
-      children: [
-        if (fixture.league.logoUrl.isNotEmpty) ...[
-          CachedNetworkImage(
-            imageUrl: fixture.league.logoUrl,
-            width: 18,
-            height: 18,
-            errorWidget: (context, url, error) => const Icon(Icons.sports_soccer, size: 18, color: Colors.grey),
-          ),
-          const SizedBox(width: 6),
-        ],
-        Expanded(
-          child: Text(
-            fixture.league.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: fixture.isLive
-                ? AppColors.accent.withOpacity(0.16)
-                : Colors.white.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: fixture.isLive
-                  ? AppColors.accent.withOpacity(0.45)
-                  : AppColors.border,
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (fixture.isLive) ...[
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: AppColors.accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                fixture.isLive ? "${fixture.elapsed ?? ''}'" : fixture.statusShort,
-                style: TextStyle(
-                  color: fixture.isLive ? AppColors.accent : AppColors.textSecondary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+class _Team extends StatelessWidget {
+  final String team;
+  final String logo;
 
-  Widget _buildMatchRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: _buildTeam(fixture.homeTeam.name, fixture.homeTeam.logoUrl, true)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0),
-          child: _buildScore(),
-        ),
-        Expanded(child: _buildTeam(fixture.awayTeam.name, fixture.awayTeam.logoUrl, false)),
-      ],
-    );
-  }
+  const _Team({required this.team, required this.logo});
 
-  Widget _buildTeam(String name, String logo, bool isHome) {
+  @override
+  Widget build(BuildContext context) {
     return Column(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        CachedNetworkImage(
-          imageUrl: logo,
-          width: 44,
-          height: 44,
-          placeholder: (context, url) => const CircleAvatar(backgroundColor: Colors.grey, radius: 22),
-          errorWidget: (context, url, error) => const Icon(Icons.shield, size: 44, color: Colors.grey),
+        Container(
+          width: 48,
+          height: 48,
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
+          ),
+          child: logo.isNotEmpty
+              ? CachedNetworkImage(
+                  imageUrl: logo,
+                  fit: BoxFit.contain,
+                  errorWidget: (_, __, ___) => const Icon(Icons.shield_outlined, color: AppColors.textMuted, size: 30),
+                )
+              : const Icon(Icons.shield_outlined, color: AppColors.textMuted, size: 30),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
-          name,
+          team,
           textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
-            height: 1.2,
-          ),
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 11, height: 1.2, fontWeight: FontWeight.w700),
         ),
       ],
-    );
-  }
-
-  Widget _buildScore() {
-    if (fixture.isUpcoming) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Text(
-          DateFormat('HH:mm').format(fixture.date.toLocal()),
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: fixture.isLive
-            ? AppColors.primary.withOpacity(0.14)
-            : AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: fixture.isLive
-              ? AppColors.primary.withOpacity(0.45)
-              : AppColors.border,
-        ),
-      ),
-      child: Text(
-        fixture.goalsHome != null && fixture.goalsAway != null
-            ? '${fixture.goalsHome} - ${fixture.goalsAway}'
-            : fixture.statusShort,
-        style: TextStyle(
-          color: fixture.isLive ? AppColors.primary : AppColors.textPrimary,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
     );
   }
 }
