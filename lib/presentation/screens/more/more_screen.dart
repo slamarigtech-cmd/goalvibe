@@ -15,6 +15,7 @@ import '../sports/all_sports_live_screen.dart';
 import '../worldcup/world_cup_2026_screen.dart';
 import '../auth/auth_screen.dart';
 import '../auth/profile_screen.dart';
+import '../players/players_screen.dart';
 import '../../providers/theme_provider.dart';
 
 class MoreScreen extends ConsumerStatefulWidget {
@@ -232,6 +233,17 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             ),
           ),
 
+
+          ListTile(
+            leading: const Icon(Icons.groups_2_rounded, color: AppColors.info),
+            title: const Text('Players & Profiles'),
+            subtitle: const Text('Search player squads, biographies and season profiles'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PlayersScreen()),
+            ),
+          ),
 
           // ── Club Preferences ─────────────────────────────────────────────
           _buildSectionHeader('Preferences & Clubs'),
