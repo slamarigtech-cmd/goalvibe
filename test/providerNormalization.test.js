@@ -68,3 +68,29 @@ test('classifies SportScore completed and upcoming matches', () => {
   assert.equal(finished.isFinished, true);
   assert.equal(upcoming.isUpcoming, true);
 });
+
+
+const { mergeSportsEvents, mergeDetailRecords } = require('../src/providerMerge');
+
+test('merges missing fixture fields from backups without overwriting primary values', () => {
+  const [merged] = mergeSportsEvents([
+    [{ homeName: 'Arsenal', awayName: 'Chelsea', date: '2026-12-16T18:00:00Z', homeScore: '1', awayScore: null, homeLogo: '', source: 'sportscore.com' }],
+    [{ homeName: 'Arsenal', awayName: 'Chelsea', date: '2026-12-16T18:00:00Z', homeScore: '2', awayScore: '0', homeLogo: 'https://img.test/arsenal.png', source: 'espn' }],
+    [{ homeName: 'Arsenal', awayName: 'Chelsea', date: '2026-12-16T18:00:00Z', league: 'Premier League', source: 'sportapi.ai' }],
+  ]);
+  assert.equal(merged.homeScore, '1');
+  assert.equal(merged.awayScore, '0');
+  assert.equal(merged.homeLogo, 'https://img.test/arsenal.png');
+  assert.equal(merged.league, 'Premier League');
+  assert.deepEqual(merged.sources, ['sportscore.com', 'espn', 'sportapi.ai']);
+  assert.equal(merged.fieldSources.awayScore, 'espn');
+});
+
+test('merges detail arrays using stable keys and fills missing properties', () => {
+  const result = mergeDetailRecords([
+    [{ team: { id: 1, name: 'Arsenal' }, type: 'Shots', value: null }],
+    [{ team: { id: 1, name: 'Arsenal' }, type: 'Shots', value: 12 }],
+  ], (item) => `${item.team?.id}:${item.type}`);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].value, 12);
+});
