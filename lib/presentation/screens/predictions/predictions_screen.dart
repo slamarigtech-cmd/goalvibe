@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/prediction_provider.dart';
 import 'prediction_card_widget.dart';
@@ -160,7 +160,7 @@ class PredictionsScreen extends ConsumerWidget {
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFF00D084).withOpacity(0.25),
+          color: const Color(0xFF00D084).withValues(alpha: 0.25),
         ),
       ),
       child: Column(
