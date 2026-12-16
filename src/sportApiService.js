@@ -1,66 +1,91 @@
+'use strict';
+
 const axios = require('axios');
 
-const SPORTAPI_BASE_URL = 'https://api.sportapi.ai/v1';
+const SPORTAPI_BASE_URL = 'https://sportapi.ai/api';
 const SPORTAPI_KEY = process.env.SPORTAPI_KEY;
 
 const client = axios.create({
   baseURL: SPORTAPI_BASE_URL,
-  timeout: 8000,
-  headers: SPORTAPI_KEY ? {
-    Authorization: `Bearer ${SPORTAPI_KEY}`,
-    'x-api-key': SPORTAPI_KEY,
+  timeout: 10000,
+  headers: {
     Accept: 'application/json',
-  } : { Accept: 'application/json' },
+    ...(SPORTAPI_KEY ? { 'X-Api-Key': SPORTAPI_KEY } : {}),
+  },
 });
 
 function requireProviderKey() {
-  if (!SPORTAPI_KEY) throw new Error('SPORTAPI_KEY is not configured.');
+  if (!SPORTAPI_KEY) {
+    const error = new Error('SPORTAPI_KEY is not configured.');
+    error.code = 'SPORTAPI_NOT_CONFIGURED';
+    throw error;
+  }
 }
 
-async function getSportLiveEvents(sportSlug) {
-  requireProviderKey();
-  const resp = await client.get(`/sports/${encodeURIComponent(sportSlug)}/events/live`);
-  const items = resp.data?.data || resp.data?.events || resp.data?.response || [];
-  if (!Array.isArray(items)) throw new Error('SportAPI returned an invalid events response.');
-  return items.map((ev) => {
-    const homeName = ev.home?.name || ev.home_team || '';
-    const awayName = ev.away?.name || ev.away_team || '';
-    const homeScore = ev.home?.score ?? ev.home_score;
-    const awayScore = ev.away?.score ?? ev.away_score;
-    const id = ev.id ?? ev.event_id;
-    if (!id || !homeName || !awayName) return null;
-    return {
-      id: String(id),
-      sport: ev.sport || sportSlug,
-      league: ev.league?.name || ev.competition || '',
-      name: ev.name || `${homeName} vs ${awayName}`,
-      statusShort: ev.status?.short || ev.status || '',
-      isLive: true,
-      homeName,
-      homeLogo: ev.home?.logo || '',
-      homeScore: homeScore == null ? null : String(homeScore),
-      awayName,
-      awayLogo: ev.away?.logo || '',
-      awayScore: awayScore == null ? null : String(awayScore),
-      source: 'sportapi.ai',
-    };
-  }).filter(Boolean);
+function normalizeFixture(item) {
+  const status = String(item.status || 'Scheduled');
+  const normalizedStatus = status.toUpperCase();
+  const live = ['LIVE', '1H', '2H', 'HT', 'ET', 'PEN'].includes(normalizedStatus);
+  const finished = ['FT', 'AET', 'PENS', 'FINISHED'].includes(normalizedStatus);
+  const date = item.kickoff_utc || item.datetime || item.date;
+  const home = item.home_team || item.home || '';
+  const away = item.away_team || item.away || '';
+  if (!item.id || !home || !away || !date || !Number.isFinite(Date.parse(date))) return null;
+
+  const homeScore = item.home_score ?? null;
+  const awayScore = item.away_score ?? null;
+  const minute = item.minute == null ? null : String(item.minute);
+  return {
+    id: String(item.id),
+    sport: 'Football',
+    league: item.league_name || '',
+    name: `${home} vs ${away}`,
+    date: new Date(date).toISOString(),
+    statusShort: live ? (minute || normalizedStatus) : (finished ? normalizedStatus : 'NS'),
+    isLive: live,
+    isFinished: finished,
+    isUpcoming: !live && !finished && !['POSTPONED', 'CANCELLED'].includes(normalizedStatus),
+    homeName: home,
+    homeLogo: item.home_logo_url || item.home_logo || '',
+    homeScore: homeScore == null ? null : String(homeScore),
+    awayName: away,
+    awayLogo: item.away_logo_url || item.away_logo || '',
+    awayScore: awayScore == null ? null : String(awayScore),
+    source: 'sportapi.ai',
+    providerFixtureId: item.id,
+  };
 }
 
-async function getSportFixtures(sportSlug, date) {
+async function getFixturesByDate(date) {
   requireProviderKey();
-  const resp = await client.get(`/sports/${encodeURIComponent(sportSlug)}/fixtures`, {
-    params: date ? { date } : undefined,
-  });
-  return resp.data?.data || resp.data?.response || [];
+  const response = await client.get(`/fixtures/date/${encodeURIComponent(date)}`);
+  const items = response.data?.data || [];
+  if (!Array.isArray(items)) throw new Error('SportAPI.ai returned an invalid fixtures response.');
+  return items.map(normalizeFixture).filter(Boolean);
+}
+
+async function getSportLiveEvents(sportSlug = 'football') {
+  if (String(sportSlug).toLowerCase() !== 'football') {
+    throw new Error('SportAPI.ai currently supports football, basketball and hockey only.');
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  return (await getFixturesByDate(date)).filter((event) => event.isLive);
+}
+
+async function getSportFixtures(sportSlug = 'football', date) {
+  if (String(sportSlug).toLowerCase() !== 'football') {
+    throw new Error('SportAPI.ai fixtures integration currently supports football only.');
+  }
+  return getFixturesByDate(date || new Date().toISOString().slice(0, 10));
 }
 
 async function getSportStandings(sportSlug, leagueId) {
   requireProviderKey();
-  const resp = await client.get(
-    `/sports/${encodeURIComponent(sportSlug)}/leagues/${encodeURIComponent(leagueId)}/standings`
-  );
-  return resp.data?.data || resp.data?.response || [];
+  if (String(sportSlug).toLowerCase() !== 'football') {
+    throw new Error('SportAPI.ai standings integration currently supports football only.');
+  }
+  const response = await client.get(`/standings/${encodeURIComponent(leagueId)}`);
+  return response.data?.data || response.data?.standings || [];
 }
 
 module.exports = {
@@ -68,4 +93,6 @@ module.exports = {
   getSportLiveEvents,
   getSportFixtures,
   getSportStandings,
+  getFixturesByDate,
+  normalizeFixture,
 };
