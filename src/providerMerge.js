@@ -24,7 +24,7 @@ function mergeObjects(primary, secondary) {
 
 function normalizeTeamName(value) {
   return String(value || '').toLowerCase()
-    .replace(/\\b(fc|afc|cf|sc|ac)\\b/g, '')
+    .replace(/\b(fc|afc|cf|sc|ac)\b/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
