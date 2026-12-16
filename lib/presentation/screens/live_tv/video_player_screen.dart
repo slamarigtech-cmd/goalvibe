@@ -170,7 +170,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
     if (_nativeController?.value.isInitialized == true) {
       final aspect = _nativeController!.value.aspectRatio;
-      final safeAspect = aspect.isFinite && aspect > 0 ? aspect.clamp(0.5, 2.4) : 16 / 9;
+      final safeAspect = aspect.isFinite && aspect > 0 ? aspect.clamp(0.5, 2.4).toDouble() : 16 / 9;
       return Center(child: AspectRatio(aspectRatio: safeAspect, child: VideoPlayer(_nativeController!)));
     }
     if (_webController != null) return WebViewWidget(controller: _webController!);
