@@ -250,17 +250,17 @@ class FavoritesService {
 
   bool isFavoriteLeague(int leagueId) => getFavoriteLeagues().contains(leagueId);
 
-  bool areHalfTimeAlertsEnabled() => _box.get('notif_halftime_enabled', defaultValue: true) as bool;
+  bool areHalfTimeAlertsEnabled() { try { return Hive.isBoxOpen(boxName) ? _box.get('notif_halftime_enabled', defaultValue: true) as bool : true; } catch (_) { return true; } }
   Future<void> setHalfTimeAlertsEnabled(bool value) async {
     if (Hive.isBoxOpen(boxName)) await _box.put('notif_halftime_enabled', value);
   }
 
-  bool areFullTimeAlertsEnabled() => _box.get('notif_fulltime_enabled', defaultValue: true) as bool;
+  bool areFullTimeAlertsEnabled() { try { return Hive.isBoxOpen(boxName) ? _box.get('notif_fulltime_enabled', defaultValue: true) as bool : true; } catch (_) { return true; } }
   Future<void> setFullTimeAlertsEnabled(bool value) async {
     if (Hive.isBoxOpen(boxName)) await _box.put('notif_fulltime_enabled', value);
   }
 
-  bool areRedCardAlertsEnabled() => _box.get('notif_redcard_enabled', defaultValue: true) as bool;
+  bool areRedCardAlertsEnabled() { try { return Hive.isBoxOpen(boxName) ? _box.get('notif_redcard_enabled', defaultValue: true) as bool : true; } catch (_) { return true; } }
   Future<void> setRedCardAlertsEnabled(bool value) async {
     if (Hive.isBoxOpen(boxName)) await _box.put('notif_redcard_enabled', value);
   }
