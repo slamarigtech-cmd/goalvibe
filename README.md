@@ -2,6 +2,14 @@
 
 GoalVibe is a Flutter live-sports companion with fixtures, live scores, match centre, player information, notifications, video playback and advertising integrations.
 
+## GoalVibe branding and backend dashboard
+
+- The Flutter home header and splash screen use the shared scalable GoalVibe vector mark at `assets/images/goalvibe_logo.svg`.
+- Android 8+ uses the GoalVibe adaptive launcher icon; the legacy launcher fallback and iOS asset catalogue still need their platform-specific raster icon sets refreshed before a complete cross-platform store release.
+- The backend root route (`/`) is a responsive live sports dashboard with Live, Upcoming, Results and All filters, team/league search, score cards, provider/source labels and 60-second refresh.
+- The dashboard reads the existing `/sports/live?mode=all` endpoint. It does not invent scores; if providers return no usable events, the page shows an empty/error state.
+- The downloadable PNG master is supplied separately as `logo.png`; the app currently renders the vector asset for crisp scaling.
+
 ## Sports data providers
 
 - SportScore football feed is integrated into the multi-sport live screen and requires visible “Powered by SportScore” attribution.
