@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../providers/fixture_provider.dart';
+import '../../providers/favorites_provider.dart';
 import '../../widgets/match_card.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../widgets/banner_ad_widget.dart';
@@ -25,6 +26,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   int _selectedDateIndex = _pastDays; // Today is at index 7
   DateTime? _customDate;
   _MatchListMode _selectedMode = _MatchListMode.upcoming;
+  bool _followingOnly = false;
   late final DateTime _baseDate;
   late final ScrollController _dateScrollController;
 
@@ -134,6 +136,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ref.watch(fixturesByDateProvider(_selectedDateString));
 
     final liveCount = liveAsync.value?.length ?? 0;
+    final followedTeamIds = ref.watch(favoritesProvider).toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -185,6 +188,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       body: Column(
         children: [
           const BannerAdWidget(),
+          _buildFollowingFilter(followedTeamIds.length),
           _buildFilterAndDateBar(liveCount, fixturesAsync),
           Expanded(
             child: _selectedMode == _MatchListMode.live
@@ -193,6 +197,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFollowingFilter(int followedCount) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+      child: Row(children: [
+        const Icon(Icons.tune_rounded, size: 16, color: AppColors.textMuted),
+        const SizedBox(width: 8),
+        const Text('MATCH FEED', style: TextStyle(fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
+        const Spacer(),
+        ChoiceChip(
+          label: const Text('All'),
+          selected: !_followingOnly,
+          onSelected: (_) => setState(() => _followingOnly = false),
+          visualDensity: VisualDensity.compact,
+        ),
+        const SizedBox(width: 6),
+        ChoiceChip(
+          avatar: const Icon(Icons.favorite, size: 13),
+          label: Text('Following${followedCount > 0 ? ' ($followedCount)' : ''}'),
+          selected: _followingOnly,
+          onSelected: (_) => setState(() => _followingOnly = true),
+          visualDensity: VisualDensity.compact,
+        ),
+      ]),
     );
   }
 
@@ -367,7 +397,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildLiveSection(AsyncValue<List<Fixture>> liveAsync) {
     return liveAsync.when(
       data: (fixtures) {
-        if (fixtures.isEmpty) {
+        final followedIds = ref.read(favoritesProvider).toSet();
+        final visibleFixtures = _followingOnly
+            ? fixtures.where((f) => followedIds.contains(f.homeTeam.id) || followedIds.contains(f.awayTeam.id)).toList()
+            : fixtures;
+        if (visibleFixtures.isEmpty) {
           return Center(
             child: SingleChildScrollView(
               child: Column(
@@ -383,8 +417,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'No live matches at the moment',
+                  Text(
+                    _followingOnly ? 'No live matches for your followed teams' : 'No live matches at the moment',
                     style: TextStyle(
                         color: Colors.white70,
                         fontSize: 16,
@@ -407,12 +441,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ref.read(liveFixturesProvider.notifier).fetchLiveFixtures(),
           child: ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: fixtures.length,
+            itemCount: visibleFixtures.length,
             itemBuilder: (context, index) {
               return Column(
                 children: [
-                  MatchCard(fixture: fixtures[index]),
-                  if ((index + 1) % 5 == 0 && index != fixtures.length - 1)
+                  MatchCard(fixture: visibleFixtures[index]),
+                  if ((index + 1) % 5 == 0 && index != visibleFixtures.length - 1)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: BannerAdWidget(),
@@ -433,11 +467,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildDateSection(AsyncValue<List<Fixture>> fixturesAsync) {
     return fixturesAsync.when(
       data: (fixtures) {
+        final followedIds = ref.read(favoritesProvider).toSet();
         final matches = fixtures.where((fixture) {
-          if (_selectedMode == _MatchListMode.results) {
-            return fixture.isFinished;
-          }
-          return fixture.isUpcoming;
+          final statusMatches = _selectedMode == _MatchListMode.results
+              ? fixture.isFinished
+              : fixture.isUpcoming;
+          final teamMatches = !_followingOnly || followedIds.contains(fixture.homeTeam.id) || followedIds.contains(fixture.awayTeam.id);
+          return statusMatches && teamMatches;
         }).toList()
           ..sort((a, b) => _selectedMode == _MatchListMode.results
               ? b.date.compareTo(a.date)

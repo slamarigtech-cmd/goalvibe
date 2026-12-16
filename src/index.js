@@ -8,6 +8,7 @@ const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
+const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -328,6 +329,8 @@ app.get('/providers/status', (req, res) => {
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
       espn: { configured: true },
       theSportsDb: { configured: true },
+      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY) },
+      multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
 });
@@ -2109,43 +2112,56 @@ const MULTI_SPORT_FEEDS = [
 ];
 
 app.get('/sports/live', async (req, res) => {
+  const mode = String(req.query.mode || 'all').toLowerCase();
+  const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
+    return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
+  }
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
+  }
+
   try {
     const results = await Promise.all(
       MULTI_SPORT_FEEDS.map(async (feed) => {
+        const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
         try {
-          const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
-          const resp = await axios.get(url, { timeout: 6000 });
-          const events = resp.data?.events || [];
-          return events.map((ev) => {
-            const comp = ev.competitions?.[0];
-            const competitors = comp?.competitors || [];
-            const home = competitors.find((c) => c.homeAway === 'home') || competitors[0] || {};
-            const away = competitors.find((c) => c.homeAway === 'away') || competitors[1] || {};
-            const status = comp?.status?.type || {};
-            return {
-              id: ev.id,
-              sport: feed.sport,
-              league: feed.league,
-              name: ev.shortName || ev.name || '',
-              statusShort: status.shortDetail || status.state || 'NS',
-              isLive: status.state === 'in',
-              homeName: home.team?.displayName || home.athlete?.displayName || 'Home',
-              homeLogo: home.team?.logo || '',
-              homeScore: home.score ?? '0',
-              awayName: away.team?.displayName || away.athlete?.displayName || 'Away',
-              awayLogo: away.team?.logo || '',
-              awayScore: away.score ?? '0',
-            };
-          });
-        } catch {
+          const resp = await axios.get(url, { timeout: 6000, params: date ? { dates: date.replace(/-/g, '') } : undefined });
+          return (resp.data?.events || [])
+            .map((event) => normalizeScoreboardEvent(event, feed))
+            .filter(Boolean);
+        } catch (error) {
+          console.warn(`[sports/live] ${feed.path} unavailable: ${error.message}`);
           return [];
         }
       })
     );
-    const flat = results.flat();
-    res.json({ response: flat, count: flat.length, updatedAt: new Date().toISOString() });
+
+    const all = results.flat();
+    const scoped = date
+      ? all.filter((event) => String(event.date).slice(0, 10) === date)
+      : all;
+    const response = mode === 'all'
+      ? scoped
+      : filterSportsEvents(scoped, mode);
+    const counts = {
+      live: scoped.filter((event) => event.isLive).length,
+      upcoming: scoped.filter((event) => event.isUpcoming).length,
+      results: scoped.filter((event) => event.isFinished).length,
+    };
+    res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+    return res.json({
+      response,
+      count: response.length,
+      counts,
+      mode,
+      updatedAt: new Date().toISOString(),
+      source: 'espn',
+      note: 'Only events with valid teams and kickoff dates are included.',
+    });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch multi-sport scores', message: err.message });
+    console.error('[sports/live] Error:', err.message);
+    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from the configured feeds.' });
   }
 });
 

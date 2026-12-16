@@ -9,6 +9,9 @@ import '../team_detail/team_detail_screen.dart';
 import '../common/in_app_article_screen.dart';
 
 import '../../providers/favorites_provider.dart';
+import '../../providers/favorite_leagues_provider.dart';
+import '../../../data/datasources/local/favorites_service.dart';
+import '../leagues/league_detail_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../news/news_screen.dart';
 import '../../widgets/banner_ad_widget.dart';
@@ -21,6 +24,8 @@ class FavouritesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final favIds = ref.watch(favoritesProvider);
+    final followedLeagueIds = ref.watch(favoriteLeaguesProvider);
+    final leagueNames = FavoritesService().getFavoriteLeagueDetails();
 
     return Scaffold(
       appBar: AppBar(
@@ -61,7 +66,7 @@ class FavouritesScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const BannerAdWidget(),
-      body: favIds.isEmpty
+      body: favIds.isEmpty && followedLeagueIds.isEmpty
           ? const _EmptyState()
           : RefreshIndicator(
               onRefresh: () async {
@@ -74,6 +79,7 @@ class FavouritesScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
+                  if (favIds.isNotEmpty) ...[
                   // ── Favourite Teams Header Cards ──────────────────────────
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -107,18 +113,41 @@ class FavouritesScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  ],
 
+                  if (followedLeagueIds.isNotEmpty) ...[
+                    const _SectionTitle('Your Followed Competitions'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: followedLeagueIds.map((id) {
+                        final name = leagueNames[id.toString()] ?? 'Competition #$id';
+                        return ActionChip(
+                          avatar: const Icon(Icons.emoji_events_rounded, size: 16, color: AppColors.primary),
+                          label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => LeagueDetailScreen(leagueId: id, leagueName: name),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (favIds.isNotEmpty) ...[
+                    // ── Upcoming Fixtures ─────────────────────────────────────
+                    const _SectionTitle('Upcoming Fixtures'),
+                    ...favIds.map((id) => _TeamNextFixture(teamId: id)),
+                    const SizedBox(height: 16),
 
-
-                  // ── Upcoming Fixtures ─────────────────────────────────────
-                  const _SectionTitle('Upcoming Fixtures'),
-                  ...favIds.map((id) => _TeamNextFixture(teamId: id)),
-                  const SizedBox(height: 16),
-
-                  // ── Recent Results ────────────────────────────────────────
-                  const _SectionTitle('Recent Results'),
-                  ...favIds.map((id) => _TeamRecentResults(teamId: id)),
-                  const SizedBox(height: 16),
+                    // ── Recent Results ────────────────────────────────────────
+                    const _SectionTitle('Recent Results'),
+                    ...favIds.map((id) => _TeamRecentResults(teamId: id)),
+                    const SizedBox(height: 16),
+                  ],
 
                   // ── Football News ─────────────────────────────────────────
                   Row(
