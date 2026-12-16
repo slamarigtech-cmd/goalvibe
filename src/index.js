@@ -6,6 +6,7 @@ const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
+const sportScoreService = require('./sportScoreService');
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
 const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
@@ -329,7 +330,8 @@ app.get('/providers/status', (req, res) => {
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
       espn: { configured: true },
       theSportsDb: { configured: true },
-      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY) },
+      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), baseUrl: sportApiService.SPORTAPI_BASE_URL },
+      sportScore: { configured: true, baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
@@ -2117,51 +2119,102 @@ app.get('/sports/live', async (req, res) => {
   if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
     return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
   }
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
     return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
   }
 
+  const cacheKey = `sports_live_${mode}_${date || 'today'}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ ...cached, source: 'cache' });
+
   try {
-    const results = await Promise.all(
-      MULTI_SPORT_FEEDS.map(async (feed) => {
-        const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
+    const feeds = MULTI_SPORT_FEEDS.map(async (feed) => {
+      const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
+      try {
+        const response = await axios.get(url, {
+          timeout: 6000,
+          params: date ? { dates: date.replace(/-/g, '') } : undefined,
+        });
+        return (response.data?.events || [])
+          .map((event) => normalizeScoreboardEvent(event, feed))
+          .filter(Boolean);
+      } catch (error) {
+        console.warn(`[sports/live] ESPN ${feed.path} unavailable: ${error.message}`);
+        return [];
+      }
+    });
+
+    const targetDate = date || new Date().toISOString().slice(0, 10);
+    const providerFeeds = [
+      (async () => {
         try {
-          const resp = await axios.get(url, { timeout: 6000, params: date ? { dates: date.replace(/-/g, '') } : undefined });
-          return (resp.data?.events || [])
-            .map((event) => normalizeScoreboardEvent(event, feed))
-            .filter(Boolean);
+          const matches = await sportScoreService.getFootballMatches(50);
+          return matches.filter((event) => !date || event.date.slice(0, 10) === date);
         } catch (error) {
-          console.warn(`[sports/live] ${feed.path} unavailable: ${error.message}`);
+          console.warn(`[sports/live] SportScore unavailable: ${error.message}`);
           return [];
         }
-      })
-    );
+      })(),
+      (async () => {
+        if (!process.env.SPORTAPI_KEY) return [];
+        try {
+          // Cache this provider response for two minutes: its free tier is quota-limited.
+          const providerCacheKey = `sportapi_football_${targetDate}`;
+          const cachedProvider = getCached(providerCacheKey);
+          if (cachedProvider) return cachedProvider;
+          const events = await sportApiService.getSportFixtures('football', targetDate);
+          setCache(providerCacheKey, events, 120);
+          return events;
+        } catch (error) {
+          console.warn(`[sports/live] SportAPI.ai unavailable: ${error.message}`);
+          return [];
+        }
+      })(),
+    ];
 
+    const results = await Promise.all([...feeds, ...providerFeeds]);
     const all = results.flat();
     const scoped = date
-      ? all.filter((event) => String(event.date).slice(0, 10) === date)
+      ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
       : all;
+
+    // Deduplicate cross-provider fixtures by normalized participants and kickoff date.
+    const seen = new Set();
+    const deduplicated = scoped.filter((event) => {
+      const key = [
+        String(event.homeName || '').trim().toLowerCase(),
+        String(event.awayName || '').trim().toLowerCase(),
+        String(event.date || '').slice(0, 10),
+      ].join('|');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
     const response = mode === 'all'
-      ? scoped
-      : filterSportsEvents(scoped, mode);
+      ? deduplicated
+      : filterSportsEvents(deduplicated, mode);
     const counts = {
-      live: scoped.filter((event) => event.isLive).length,
-      upcoming: scoped.filter((event) => event.isUpcoming).length,
-      results: scoped.filter((event) => event.isFinished).length,
+      live: deduplicated.filter((event) => event.isLive).length,
+      upcoming: deduplicated.filter((event) => event.isUpcoming).length,
+      results: deduplicated.filter((event) => event.isFinished).length,
     };
-    res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
-    return res.json({
+    const payload = {
       response,
       count: response.length,
       counts,
       mode,
       updatedAt: new Date().toISOString(),
-      source: 'espn',
-      note: 'Only events with valid teams and kickoff dates are included.',
-    });
+      sources: ['espn', 'sportscore.com', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' },
+      note: 'SportScore football data is attributed. Provider coverage and update frequency vary.',
+    };
+    setCache(cacheKey, payload, 60);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=30');
+    return res.json(payload);
   } catch (err) {
     console.error('[sports/live] Error:', err.message);
-    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from the configured feeds.' });
+    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from configured providers.' });
   }
 });
 
