@@ -96,8 +96,14 @@ class _MainScreenState extends ConsumerState<MainScreen> {
           children: screens,
         ),
         bottomNavigationBar: NavigationBar(
+          height: 72,
+          elevation: 0,
+          backgroundColor: AppColors.secondary,
+          indicatorColor: AppColors.primary.withValues(alpha: 0.20),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           selectedIndex: currentIndex,
           onDestinationSelected: (index) {
+            HapticFeedback.selectionClick();
             ref.read(bottomNavIndexProvider.notifier).state = index;
           },
           destinations: const [
