@@ -226,4 +226,42 @@ class FavoritesService {
       }
     } catch (_) {}
   }
+  
+  List<int> getFavoriteLeagues() {
+    try {
+      if (Hive.isBoxOpen(boxName)) {
+        final raw = _box.get('favorite_leagues', defaultValue: <int>[]);
+        return List<int>.from(raw as List);
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> toggleFavoriteLeague(int leagueId) async {
+    if (!Hive.isBoxOpen(boxName)) return;
+    final leagues = getFavoriteLeagues();
+    if (leagues.contains(leagueId)) {
+      leagues.remove(leagueId);
+    } else {
+      leagues.add(leagueId);
+    }
+    await _box.put('favorite_leagues', leagues);
+  }
+
+  bool isFavoriteLeague(int leagueId) => getFavoriteLeagues().contains(leagueId);
+
+  bool areHalfTimeAlertsEnabled() => _box.get('notif_halftime_enabled', defaultValue: true) as bool;
+  Future<void> setHalfTimeAlertsEnabled(bool value) async {
+    if (Hive.isBoxOpen(boxName)) await _box.put('notif_halftime_enabled', value);
+  }
+
+  bool areFullTimeAlertsEnabled() => _box.get('notif_fulltime_enabled', defaultValue: true) as bool;
+  Future<void> setFullTimeAlertsEnabled(bool value) async {
+    if (Hive.isBoxOpen(boxName)) await _box.put('notif_fulltime_enabled', value);
+  }
+
+  bool areRedCardAlertsEnabled() => _box.get('notif_redcard_enabled', defaultValue: true) as bool;
+  Future<void> setRedCardAlertsEnabled(bool value) async {
+    if (Hive.isBoxOpen(boxName)) await _box.put('notif_redcard_enabled', value);
+  }
 }
