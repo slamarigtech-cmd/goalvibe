@@ -29,6 +29,7 @@ try {
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
 const { normalizeScoreboardEvent, filterSportsEvents, mergeSportsEvents } = require('./sportsFeed');
+const { mergeObjects, mergeDetailRecords } = require('./providerMerge');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -1317,123 +1318,149 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const { fixtureId } = req.params;
   const cacheKey = `stats_${fixtureId}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
-  try {
-    // 1. Try real ESPN boxscore statistics first
-    try {
+  const providerResults = await Promise.allSettled([
+    (async () => {
       const summary = await espnService.getMatchSummary(fixtureId);
-      if (summary) {
-        const realStats = espnService.extractStatistics(summary);
-        if (realStats && realStats.length > 0) {
-          setCache(cacheKey, realStats, TTL.STATS);
-          return res.json({ response: realStats, source: 'open-live-boxscore' });
-        }
-      }
-    } catch (e) {
-      console.warn(`[stats] ESPN summary stats failed for ${fixtureId}:`, e.message);
-    }
-
-    // Fallback: API-Football (flattened if returned)
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Match statistics provider is not configured.' });
-    }
-    const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: fixtureId } });
-    const raw = r.data?.response ?? [];
-    const flattened = [];
-    for (const entry of raw) {
-      if (entry.team && Array.isArray(entry.statistics)) {
-        for (const s of entry.statistics) {
-          if (s.type && s.value != null) {
-            flattened.push({ team: entry.team, type: s.type, value: s.value });
-          }
-        }
-      }
-    }
-    setCache(cacheKey, flattened, TTL.STATS);
-    return res.json({ response: flattened, source: 'api-football' });
-  } catch (err) {
-    console.error('[stats] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+      return summary ? espnService.extractStatistics(summary) : [];
+    })(),
+    (async () => {
+      if (!API_FOOTBALL_KEY) return [];
+      const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: fixtureId } });
+      return (r.data?.response || []).flatMap((entry) =>
+        (entry.statistics || []).filter((item) => item.type && item.value != null)
+          .map((item) => ({ team: entry.team, type: item.type, value: item.value })),
+      );
+    })(),
+  ]);
+  const espnStats = providerResults[0].status === 'fulfilled' ? providerResults[0].value : [];
+  const apiStats = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
+  const response = mergeDetailRecords([espnStats, apiStats], (item) =>
+    item.team?.id && item.type ? `${item.team.id}:${String(item.type).toLowerCase()}` : null,
+  );
+  if (!response.length) {
+    return res.status(503).json({
+      error: 'provider_unavailable',
+      message: 'No provider returned match statistics.',
+      providers: { espn: providerResults[0].status, apiFootball: API_FOOTBALL_KEY ? providerResults[1].status : 'not_configured' },
+    });
   }
+  const sources = [
+    ...(espnStats.length ? ['espn'] : []),
+    ...(apiStats.length ? ['api-football'] : []),
+  ];
+  setCache(cacheKey, { response, sources }, TTL.STATS);
+  return res.json({ response, sources, source: 'multi-provider-merged' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /fixtures/:fixtureId/lineups
-// Returns full tactical lineup with starters, substitutes, coach, formations
+// ESPN is preferred; API-Football fills missing team, coach and player fields.
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   const { fixtureId } = req.params;
   const cacheKey = `lineups_${fixtureId}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
-  try {
-    // 1. Try real ESPN rosters first
-    try {
+  const providerResults = await Promise.allSettled([
+    (async () => {
       const summary = await espnService.getMatchSummary(fixtureId);
-      if (summary) {
-        const realLineups = espnService.extractLineups(summary);
-        if (realLineups && realLineups.length > 0 && (realLineups[0]?.startXI?.length > 0 || realLineups[1]?.startXI?.length > 0)) {
-          setCache(cacheKey, realLineups, TTL.LINEUPS);
-          return res.json({ response: realLineups, source: 'open-live-rosters' });
-        }
+      return summary ? espnService.extractLineups(summary) : [];
+    })(),
+    (async () => {
+      if (!API_FOOTBALL_KEY) return [];
+      const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: fixtureId } });
+      return r.data?.response || [];
+    })(),
+  ]);
+  const espnLineups = providerResults[0].status === 'fulfilled' ? providerResults[0].value : [];
+  const apiLineups = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
+  const byTeam = new Map();
+  for (const lineup of [...espnLineups, ...apiLineups]) {
+    const key = String(lineup.team?.id || lineup.team?.name || '');
+    if (!key) continue;
+    const current = byTeam.get(key);
+    if (!current) {
+      byTeam.set(key, { ...lineup, startXI: [...(lineup.startXI || [])], substitutes: [...(lineup.substitutes || [])] });
+      continue;
+    }
+    const merged = mergeObjects(current, lineup);
+    const mergePlayers = (first, second) => {
+      const players = new Map();
+      for (const item of [...(first || []), ...(second || [])]) {
+        const player = item.player || item;
+        const id = String(player.id || player.name || '');
+        if (!id) continue;
+        players.set(id, players.has(id) ? mergeObjects(players.get(id), item) : item);
       }
-    } catch (e) {
-      console.warn(`[lineups] ESPN summary lineups failed for ${fixtureId}:`, e.message);
-    }
-
-    // Fallback: API-Football
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Lineup provider is not configured.' });
-    }
-    const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: fixtureId } });
-    const data = r.data?.response ?? [];
-    setCache(cacheKey, data, TTL.LINEUPS);
-    return res.json({ response: data, source: 'api-football' });
-  } catch (err) {
-    console.error('[lineups] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+      return [...players.values()];
+    };
+    merged.startXI = mergePlayers(current.startXI, lineup.startXI);
+    merged.substitutes = mergePlayers(current.substitutes, lineup.substitutes);
+    byTeam.set(key, merged);
   }
+  const response = [...byTeam.values()];
+  if (!response.length) {
+    return res.status(503).json({
+      error: 'provider_unavailable',
+      message: 'No provider returned match lineups.',
+      providers: { espn: providerResults[0].status, apiFootball: API_FOOTBALL_KEY ? providerResults[1].status : 'not_configured' },
+    });
+  }
+  const sources = [
+    ...(espnLineups.length ? ['espn'] : []),
+    ...(apiLineups.length ? ['api-football'] : []),
+  ];
+  setCache(cacheKey, { response, sources }, TTL.LINEUPS);
+  return res.json({ response, sources, source: 'multi-provider-merged' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /fixtures/:fixtureId/events
-// Returns match timeline events (Goals, Cards, Substitutions)
+// Merge ESPN timeline and API-Football events; retain unique event records.
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const { fixtureId } = req.params;
   const cacheKey = `events_${fixtureId}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
-  try {
-    // 1. Try real ESPN match events/timeline
-    try {
+  const providerResults = await Promise.allSettled([
+    (async () => {
       const summary = await espnService.getMatchSummary(fixtureId);
-      if (summary) {
-        const realEvents = espnService.extractEvents(summary);
-        if (realEvents && realEvents.length > 0) {
-          setCache(cacheKey, realEvents, TTL.EVENTS);
-          return res.json({ response: realEvents, source: 'open-live-timeline' });
-        }
-      }
-    } catch (e) {
-      console.warn(`[events] ESPN summary events failed for ${fixtureId}:`, e.message);
-    }
-
-    // Fallback: API-Football
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Match events provider is not configured.' });
-    }
-    const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: fixtureId } });
-    const data = r.data?.response ?? [];
-    setCache(cacheKey, data, TTL.EVENTS);
-    return res.json({ response: data, source: 'api-football' });
-  } catch (err) {
-    console.error('[events] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+      return summary ? espnService.extractEvents(summary) : [];
+    })(),
+    (async () => {
+      if (!API_FOOTBALL_KEY) return [];
+      const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: fixtureId } });
+      return r.data?.response || [];
+    })(),
+  ]);
+  const espnEvents = providerResults[0].status === 'fulfilled' ? providerResults[0].value : [];
+  const apiEvents = providerResults[1].status === 'fulfilled' ? providerResults[1].value : [];
+  const response = mergeDetailRecords([espnEvents, apiEvents], (item) => {
+    const minute = item.time?.elapsed ?? item.time ?? item.elapsed ?? '';
+    const team = item.team?.id ?? item.team?.name ?? '';
+    const player = item.player?.id ?? item.player?.name ?? item.player?.id ?? '';
+    const type = item.type ?? '';
+    const detail = item.detail ?? '';
+    return team && (minute !== '' || player || detail) ? [minute, team, player, type, detail].join(':').toLowerCase() : null;
+  });
+  if (!response.length) {
+    return res.status(503).json({
+      error: 'provider_unavailable',
+      message: 'No provider returned match events.',
+      providers: { espn: providerResults[0].status, apiFootball: API_FOOTBALL_KEY ? providerResults[1].status : 'not_configured' },
+    });
   }
+  const sources = [
+    ...(espnEvents.length ? ['espn'] : []),
+    ...(apiEvents.length ? ['api-football'] : []),
+  ];
+  setCache(cacheKey, { response, sources }, TTL.EVENTS);
+  return res.json({ response, sources, source: 'multi-provider-merged' });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
