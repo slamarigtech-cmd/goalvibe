@@ -2033,6 +2033,31 @@ app.get('/leagues/catalog', async (req, res) => {
   });
 });
 
+// ─── SportScore Football API ─────────────────────────────────────────────────
+app.get('/sportscore/football/matches', async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 50);
+  const cacheKey = `sportscore_football_${limit}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ ...cached, source: 'cache' });
+  try {
+    const matches = await sportScoreService.getFootballMatches(limit);
+    const payload = {
+      response: matches,
+      count: matches.length,
+      source: 'sportscore.com',
+      attribution: { text: 'Powered by SportScore', url: 'https://sportscore.com/' },
+    };
+    setCache(cacheKey, payload, 60);
+    return res.json(payload);
+  } catch (error) {
+    return res.status(502).json({
+      error: 'provider_failure',
+      provider: 'sportscore.com',
+      message: 'SportScore football data is temporarily unavailable.',
+    });
+  }
+});
+
 // ─── SportAPI.ai Multi-Sport Proxy ────────────────────────────────────────────
 app.get('/sportapi/:sport/live', async (req, res) => {
   try {
