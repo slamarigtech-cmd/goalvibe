@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_colors.dart';
 
@@ -43,7 +44,7 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
   void initState() {
     super.initState();
     _fetchAllSports();
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _fetchAllSports(silent: true));
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) => _fetchAllSports(silent: true));
   }
 
   @override
@@ -61,7 +62,7 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
     }
     try {
       final resp = await _dio.get('${ApiConstants.backendUrl}/sports/live');
-      final list = (resp.data['response'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final list = (resp.data['response'] as List?)?.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() ?? <Map<String, dynamic>>[];
       if (mounted) {
         setState(() {
           _events = list;
@@ -249,6 +250,24 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
                               },
                             ),
                           ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: InkWell(
+              onTap: () => launchUrl(
+                Uri.parse('https://sportscore.com/'),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text(
+                'Football data powered by SportScore',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
           ),
         ],
       ),
