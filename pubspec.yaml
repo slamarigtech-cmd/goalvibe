@@ -36,6 +36,7 @@ dependencies:
 
   # Media, web content and navigation
   cached_network_image: ^3.4.1
+  flutter_svg: ^2.0.10
   webview_flutter: ^4.13.0
   youtube_player_flutter: ^9.1.2
   video_player: ^2.10.0
