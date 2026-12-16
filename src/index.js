@@ -6,8 +6,10 @@ const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
+const sportScoreService = require('./sportScoreService');
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
+const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -326,8 +328,11 @@ app.get('/providers/status', (req, res) => {
         ...apiFootballFailover.getStatus(),
       },
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
-      espn: { configured: true },
+      espn: { configured: true, role: 'secondary_fallback' },
       theSportsDb: { configured: true },
+      sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), role: 'tertiary_fallback', baseUrl: sportApiService.SPORTAPI_BASE_URL },
+      sportScore: { configured: true, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
+      multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
 });
@@ -2028,6 +2033,31 @@ app.get('/leagues/catalog', async (req, res) => {
   });
 });
 
+// ─── SportScore Football API ─────────────────────────────────────────────────
+app.get('/sportscore/football/matches', async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 50);
+  const cacheKey = `sportscore_football_${limit}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ ...cached, source: 'cache' });
+  try {
+    const matches = await sportScoreService.getFootballMatches(limit);
+    const payload = {
+      response: matches,
+      count: matches.length,
+      source: 'sportscore.com',
+      attribution: { text: 'Powered by SportScore', url: 'https://sportscore.com/' },
+    };
+    setCache(cacheKey, payload, 60);
+    return res.json(payload);
+  } catch (error) {
+    return res.status(502).json({
+      error: 'provider_failure',
+      provider: 'sportscore.com',
+      message: 'SportScore football data is temporarily unavailable.',
+    });
+  }
+});
+
 // ─── SportAPI.ai Multi-Sport Proxy ────────────────────────────────────────────
 app.get('/sportapi/:sport/live', async (req, res) => {
   try {
@@ -2109,111 +2139,165 @@ const MULTI_SPORT_FEEDS = [
 ];
 
 app.get('/sports/live', async (req, res) => {
+  const mode = String(req.query.mode || 'all').toLowerCase();
+  const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
+    return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
+  }
+  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
+  }
+
+  const cacheKey = `sports_live_${mode}_${date || 'today'}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ ...cached, source: 'cache' });
+
   try {
-    const results = await Promise.all(
-      MULTI_SPORT_FEEDS.map(async (feed) => {
+    const feeds = MULTI_SPORT_FEEDS.map(async (feed) => {
+      const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
+      try {
+        const response = await axios.get(url, {
+          timeout: 6000,
+          params: date ? { dates: date.replace(/-/g, '') } : undefined,
+        });
+        return (response.data?.events || [])
+          .map((event) => normalizeScoreboardEvent(event, feed))
+          .filter(Boolean);
+      } catch (error) {
+        console.warn(`[sports/live] ESPN ${feed.path} unavailable: ${error.message}`);
+        return [];
+      }
+    });
+
+    const targetDate = date || new Date().toISOString().slice(0, 10);
+    const providerFeeds = [
+      (async () => {
         try {
-          const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
-          const resp = await axios.get(url, { timeout: 6000 });
-          const events = resp.data?.events || [];
-          return events.map((ev) => {
-            const comp = ev.competitions?.[0];
-            const competitors = comp?.competitors || [];
-            const home = competitors.find((c) => c.homeAway === 'home') || competitors[0] || {};
-            const away = competitors.find((c) => c.homeAway === 'away') || competitors[1] || {};
-            const status = comp?.status?.type || {};
-            return {
-              id: ev.id,
-              sport: feed.sport,
-              league: feed.league,
-              name: ev.shortName || ev.name || '',
-              statusShort: status.shortDetail || status.state || 'NS',
-              isLive: status.state === 'in',
-              homeName: home.team?.displayName || home.athlete?.displayName || 'Home',
-              homeLogo: home.team?.logo || '',
-              homeScore: home.score ?? '0',
-              awayName: away.team?.displayName || away.athlete?.displayName || 'Away',
-              awayLogo: away.team?.logo || '',
-              awayScore: away.score ?? '0',
-            };
-          });
-        } catch {
+          const matches = await sportScoreService.getFootballMatches(50);
+          return matches.filter((event) => !date || event.date.slice(0, 10) === date);
+        } catch (error) {
+          console.warn(`[sports/live] SportScore unavailable: ${error.message}`);
           return [];
         }
-      })
-    );
-    const flat = results.flat();
-    res.json({ response: flat, count: flat.length, updatedAt: new Date().toISOString() });
+      })(),
+      (async () => {
+        if (!process.env.SPORTAPI_KEY) return [];
+        try {
+          // Cache this provider response for two minutes: its free tier is quota-limited.
+          const providerCacheKey = `sportapi_football_${targetDate}`;
+          const cachedProvider = getCached(providerCacheKey);
+          if (cachedProvider) return cachedProvider;
+          const events = await sportApiService.getSportFixtures('football', targetDate);
+          setCache(providerCacheKey, events, 120);
+          return events;
+        } catch (error) {
+          console.warn(`[sports/live] SportAPI.ai unavailable: ${error.message}`);
+          return [];
+        }
+      })(),
+    ];
+
+    // Provider precedence: SportScore is the primary football feed; ESPN is the first backup; SportAPI.ai is the final configured football fallback.
+    // ESPN's non-football feeds are still included so the all-sports screen retains broad coverage.
+    const results = await Promise.all([
+      ...providerFeeds.slice(0, 1), // SportScore primary
+      ...feeds,                    // ESPN backup for football + primary for other sports
+      ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
+    ]);
+    const all = results.flat();
+    const scoped = date
+      ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
+      : all;
+
+    // Deduplicate cross-provider fixtures by normalized participants and kickoff date.
+    const seen = new Set();
+    const deduplicated = scoped.filter((event) => {
+      const key = [
+        String(event.homeName || '').trim().toLowerCase(),
+        String(event.awayName || '').trim().toLowerCase(),
+        String(event.date || '').slice(0, 10),
+      ].join('|');
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    const response = mode === 'all'
+      ? deduplicated
+      : filterSportsEvents(deduplicated, mode);
+    const counts = {
+      live: deduplicated.filter((event) => event.isLive).length,
+      upcoming: deduplicated.filter((event) => event.isUpcoming).length,
+      results: deduplicated.filter((event) => event.isFinished).length,
+    };
+    const payload = {
+      response,
+      count: response.length,
+      counts,
+      mode,
+      updatedAt: new Date().toISOString(),
+      sources: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      providerPriority: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
+      attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' },
+      note: 'SportScore football data is attributed. Provider coverage and update frequency vary.',
+    };
+    setCache(cacheKey, payload, 60);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=30');
+    return res.json(payload);
   } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch multi-sport scores', message: err.message });
+    console.error('[sports/live] Error:', err.message);
+    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from configured providers.' });
   }
 });
 
-// ─── App Landing Page (Developer Site) ─────────────────────────────────────────
+// ─── GoalVibe Live Sports Dashboard ───────────────────────────────────────────
 app.get('/', (req, res) => {
-  res.setHeader('Content-Type', 'text/html');
-  res.send(`<!DOCTYPE html>
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(`<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>goalvibe - Live Football Scores & AI Match Forecasts</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; max-width: 860px; margin: 40px auto; padding: 0 20px; color: #222; background: #08170e; }
-    .card { background: white; padding: 40px; border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
-    h1 { color: #0d2818; margin-top: 0; font-size: 28px; }
-    .badge { display: inline-block; background: #e8f5e9; color: #166534; padding: 4px 12px; border-radius: 20px; font-weight: 600; font-size: 13px; margin-bottom: 16px; }
-    p { color: #444; font-size: 16px; }
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 25px 0; }
-    .feat-card { background: #f9fbf9; border: 1px solid #e0ede2; padding: 16px; border-radius: 10px; }
-    .feat-card h3 { color: #166534; margin: 0 0 6px 0; font-size: 16px; }
-    .feat-card p { margin: 0; font-size: 13px; color: #555; }
-    .links { border-top: 1px solid #eee; padding-top: 20px; margin-top: 30px; display: flex; flex-wrap: wrap; gap: 20px; }
-    .links a { color: #166534; text-decoration: none; font-weight: 600; }
-    .links a:hover { text-decoration: underline; color: #00E676; }
-    footer { margin-top: 25px; text-align: center; color: #999; font-size: 13px; }
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071329">
+<title>GoalVibe | Live Sports Centre</title>
+<style>
+:root{color-scheme:dark;--bg:#071329;--panel:#0d1d39;--panel2:#10264b;--line:#1b3964;--muted:#9cb1d0;--cyan:#28c8ff;--blue:#2877ff;--green:#22d38a;--red:#ff526d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -10%,#143a78 0,transparent 38%),var(--bg);color:#f4f8ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--cyan);text-decoration:none}.shell{max-width:1180px;margin:auto;padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0 22px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#164fa8,#06142d);border:1px solid #237bde;display:grid;place-items:center;box-shadow:0 8px 28px #006eff30}.mark svg{width:38px;height:38px}.brand strong{font-size:23px;letter-spacing:-.8px}.brand strong span{color:var(--cyan)}.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:1.2px;text-transform:uppercase}
+.header-links{display:flex;gap:18px;align-items:center;color:var(--muted);font-size:13px}.hero{padding:30px 0 20px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px}.eyebrow{color:var(--cyan);font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}.hero h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:8px 0}.hero p{color:var(--muted);margin:0;max-width:650px}.live-pill{border:1px solid #1e6b5a;background:#0c332f;color:#7af0c1;padding:8px 12px;border-radius:99px;font-size:12px;font-weight:800;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 22px}.stat{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);padding:16px;border-radius:15px}.stat b{font-size:27px;display:block;line-height:1.2}.stat span{color:var(--muted);font-size:11px;letter-spacing:1px;font-weight:700}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:18px 0}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button,.refresh{background:var(--panel);border:1px solid var(--line);color:#dce9ff;padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700}.tabs button.active{background:linear-gradient(120deg,#1558bc,#087eb6);border-color:#258bdf;color:white}.search{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:white;padding:10px 13px;outline:none}.refresh{margin-left:auto}.section-title{display:flex;align-items:center;justify-content:space-between;margin:22px 0 12px}.section-title h2{font-size:17px;margin:0}.section-title span{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.match{background:linear-gradient(145deg,#10264a,#0b1932);border:1px solid var(--line);border-radius:16px;padding:15px;min-width:0}.match-top{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-bottom:15px}.league{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status{font-weight:800;color:#c4d6f4;white-space:nowrap}.status.live{color:#ff7b90}.teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}.team{text-align:center;min-width:0}.team img{width:34px;height:34px;object-fit:contain;display:block;margin:0 auto 7px}.team-name{font-size:13px;font-weight:700;overflow-wrap:anywhere}.score{text-align:center;font-size:25px;font-weight:900;letter-spacing:1px;white-space:nowrap}.score small{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:0;margin-top:3px}.match-bottom{border-top:1px solid #1b3457;margin-top:14px;padding-top:10px;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px}.source{color:#77dfff}.empty,.error{background:var(--panel);border:1px dashed var(--line);border-radius:15px;padding:35px;text-align:center;color:var(--muted);grid-column:1/-1}.footer{border-top:1px solid var(--line);margin-top:30px;padding:20px 0;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:680px){.shell{padding:16px}.header-links{display:none}.hero{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.refresh{margin-left:0}.brand strong{font-size:20px}}
+</style>
 </head>
-<body>
-  <div class="card">
-    <div class="badge">Official App Portal</div>
-    <h1>goalvibe</h1>
-    <p>goalvibe by <strong>Slamari Global Tech</strong> delivers lightning-fast real-time football scores, verified starting lineups, interactive 2D pitch views, in-depth match statistics, AI match forecasts, and an official TV & video highlights guide.</p>
-    
-    <div class="features">
-      <div class="feat-card">
-        <h3>⚡ Real-Time Scores</h3>
-        <p>Instant goal updates, match clocks, cards, and kickoff notifications across 50+ global leagues.</p>
-      </div>
-      <div class="feat-card">
-        <h3>🤖 AI Match Forecasts</h3>
-        <p>Mathematical win probabilities, expected goals (xG), and tactical match breakdowns.</p>
-      </div>
-      <div class="feat-card">
-        <h3>📊 In-Depth Analytics</h3>
-        <p>Ball possession %, expected goals (xG), shots on target, and comprehensive head-to-head records.</p>
-      </div>
-      <div class="feat-card">
-        <h3>📺 TV Guide & Highlights</h3>
-        <p>Official match broadcast schedules, video highlights, and community fan hubs.</p>
-      </div>
-    </div>
-
-    <div class="links">
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-      <a href="/app-ads.txt">app-ads.txt</a>
-      <a href="/health">System Status</a>
-    </div>
-
-    <footer>
-      &copy; 2026 Slamari Global Tech. All rights reserved. &bull; Contact: info@slamari.com.ng
-    </footer>
-  </div>
-</body>
-</html>`);
+<body><div class="shell">
+<header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Goal<span>Vibe</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a></nav></header>
+<section class="hero"><div><div class="eyebrow">Scores • Fixtures • Results</div><h1>Every match. Every moment.</h1><p>Live sports data aggregated from ESPN, SportScore and configured SportAPI.ai feeds.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
+<section class="stats"><div class="stat"><b id="liveCount">—</b><span>LIVE MATCHES</span></div><div class="stat"><b id="upcomingCount">—</b><span>UPCOMING</span></div><div class="stat"><b id="resultsCount">—</b><span>COMPLETED</span></div><div class="stat"><b id="totalCount">—</b><span>EVENTS LOADED</span></div></section>
+<div class="toolbar"><div class="tabs"><button class="active" data-mode="all">All</button><button data-mode="live">Live</button><button data-mode="upcoming">Upcoming</button><button data-mode="results">Results</button></div><input class="search" id="search" placeholder="Search teams, leagues or sports…" aria-label="Search matches"><button class="refresh" id="refresh">↻ Refresh</button></div>
+<div class="section-title"><h2 id="listTitle">All sports events</h2><span id="updated">Connecting to live feed…</span></div>
+<section class="grid" id="matches"><div class="empty">Loading live sports data…</div></section>
+<footer class="footer"><span>© 2026 Slamari Global Tech · GoalVibe</span><span>Football data attribution: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a> · <a href="/providers/status">Provider status</a></span></footer>
+</div>
+<script>
+(function(){
+ let events=[],mode='all',updatedAt=null;
+ const $=id=>document.getElementById(id);
+ const esc=value=>String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const safeImage=value=>{try{const u=new URL(value);return u.protocol==='https:'?u.href:''}catch(_){return ''}};
+ const dateLabel=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'Kickoff TBC':d.toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
+ function visible(){const q=$('search').value.trim().toLowerCase();return events.filter(e=>(mode==='all'||(mode==='live'&&e.isLive)||(mode==='upcoming'&&e.isUpcoming)||(mode==='results'&&e.isFinished))&&(!q||[e.homeName,e.awayName,e.league,e.sport].join(' ').toLowerCase().includes(q))).sort((a,b)=>Number(b.isLive)-Number(a.isLive)||new Date(a.date)-new Date(b.date));}
+ function team(name,logo){const src=safeImage(logo);return '<div class="team">'+(src?'<img src="'+esc(src)+'" alt="" loading="lazy" onerror="this.hidden=true">':'<div style="height:41px;color:#70dfff;font-size:23px">⚽</div>')+'<div class="team-name">'+esc(name||'TBC')+'</div></div>';}
+ function render(){const list=visible();$('listTitle').textContent=mode==='all'?'All sports events':mode.charAt(0).toUpperCase()+mode.slice(1)+' matches';$('totalCount').textContent=events.length;$('matches').innerHTML=list.length?list.map(e=>{const score=(e.homeScore==null?'—':esc(e.homeScore))+' : '+(e.awayScore==null?'—':esc(e.awayScore));const status=e.isLive?'LIVE · '+(e.statusShort||'In play'):e.isFinished?'FULL TIME':(e.statusShort||'UPCOMING');return '<article class="match"><div class="match-top"><span class="league">'+esc(e.sport||'Sport')+' · '+esc(e.league||'Competition')+'</span><span class="status '+(e.isLive?'live':'')+'">'+esc(status)+'</span></div><div class="teams">'+team(e.homeName,e.homeLogo)+'<div class="score">'+score+'<small>'+(e.isLive?'IN PLAY':e.isFinished?'FINAL':dateLabel(e.date))+'</small></div>'+team(e.awayName,e.awayLogo)+'</div><div class="match-bottom"><span>'+esc(dateLabel(e.date))+'</span><span class="source">'+esc(e.source||'sports feed')+'</span></div></article>';}).join(''):'<div class="empty">No matches found for this filter. Try another tab or refresh the feed.</div>';}
+ async function load(){ $('updated').textContent='Refreshing data…';$('refresh').disabled=true;try{const response=await fetch('/sports/live?mode=all',{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error('Sports feed returned HTTP '+response.status);const payload=await response.json();events=Array.isArray(payload.response)?payload.response:[];const counts=payload.counts||{};$('liveCount').textContent=counts.live??events.filter(e=>e.isLive).length;$('upcomingCount').textContent=counts.upcoming??events.filter(e=>e.isUpcoming).length;$('resultsCount').textContent=counts.results??events.filter(e=>e.isFinished).length;updatedAt=payload.updatedAt||new Date().toISOString();$('updated').textContent='Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+(Array.isArray(payload.sources)?payload.sources.join(' / '):'sports feed');render();}catch(error){$('matches').innerHTML='<div class="error">Could not load sports data. '+esc(error.message)+'<br>Check the backend providers and try again.</div>';$('updated').textContent='Feed unavailable';}finally{$('refresh').disabled=false;}}
+ document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(item=>item.classList.toggle('active',item===button));render();}));
+ $('search').addEventListener('input',render);$('refresh').addEventListener('click',load);load();setInterval(load,60000);
+})();
+</script></body></html>`);
 });
-
 // ─── AdMob app-ads.txt (IAB Verification) ──────────────────────────────────
 app.get('/app-ads.txt', (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
