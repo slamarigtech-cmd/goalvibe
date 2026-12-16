@@ -12,8 +12,10 @@ GoalVibe is a Flutter live-sports companion with fixtures, live scores, match ce
 
 ## Sports data providers
 
-- SportScore football feed is integrated into the multi-sport live screen and requires visible “Powered by SportScore” attribution.
-- SportAPI.ai football fixtures are integrated as an additional source when `SPORTAPI_KEY` is configured on the backend.
+- **Primary football provider:** SportScore (`https://sportscore.com/`). Its matches are preferred when providers return duplicate fixtures, and visible “Powered by SportScore” attribution is included in the API response.
+- **First backup:** ESPN soccer scoreboard feeds (`https://site.api.espn.com/apis/site/v2/sports/soccer`). ESPN also remains the source for the other sports feeds in the multi-sport screen.
+- **Second backup:** SportAPI.ai (`https://sportapi.ai/`) is queried when configured with the server-side `SPORTAPI_KEY`; it is ordered after ESPN for duplicate football fixtures.
+- The backend combines available provider results and deduplicates by teams and kickoff date, preserving the provider priority above. If SportScore has no usable fixture, ESPN/SportAPI.ai can still supply the match.
 - Provider API keys remain server-side; the Flutter app calls the GoalVibe backend only.
 - SportScore's free developer tier advertises approximately 10,000 requests per 24 hours per IP. SportAPI.ai's free tier currently advertises 1,000 requests per day and 7,000 per month. Limits and provider coverage can change; check each provider's current terms.
 
