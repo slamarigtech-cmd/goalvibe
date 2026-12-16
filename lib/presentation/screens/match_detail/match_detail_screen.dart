@@ -9,6 +9,7 @@ import 'tabs/h2h_tab.dart';
 import '../live_tv/video_player_screen.dart';
 import '../../providers/favorites_provider.dart';
 import '../../providers/fixture_detail_provider.dart';
+import '../../../data/datasources/local/favorites_service.dart';
 import '../../../services/notification_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +33,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
   late TabController _tabController;
   Timer? _liveRefreshTimer;
   int _liveTickCount = 0;
+  bool _hasSeededRedCards = false;
+  final Set<String> _notifiedRedCards = <String>{};
 
   @override
   void initState() {
@@ -83,6 +86,29 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
   @override
   Widget build(BuildContext context) {
     final favorites = ref.watch(favoritesProvider);
+    final matchEventsAsync = ref.watch(fixtureEventsProvider(widget.fixture.id));
+    matchEventsAsync.whenData((events) {
+      final redCards = events.where((event) => event.isRedCard).toList();
+      if (!_hasSeededRedCards) {
+        _notifiedRedCards.addAll(redCards.map((event) => '${event.elapsed}-${event.teamId}-${event.playerId ?? event.playerName}'));
+        _hasSeededRedCards = true;
+      } else if (FavoritesService().areNotificationsEnabled() && FavoritesService().areRedCardAlertsEnabled()) {
+        for (final event in redCards) {
+          final key = '${event.elapsed}-${event.teamId}-${event.playerId ?? event.playerName}';
+          if (_notifiedRedCards.add(key)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              NotificationService().showInstantAlert(
+                id: widget.fixture.id + event.elapsed + event.teamId,
+                title: 'RED CARD • ${event.teamName}',
+                body: '${event.playerName} sent off at ${event.elapsed}\' in ${widget.fixture.homeTeam.name} vs ${widget.fixture.awayTeam.name}.',
+                payload: 'match|${widget.fixture.id}|${widget.fixture.homeTeam.name}|${widget.fixture.awayTeam.name}|${widget.fixture.goalsHome ?? ''}|${widget.fixture.goalsAway ?? ''}|${widget.fixture.statusShort}|0',
+              );
+            });
+          }
+        }
+      }
+    });
     final isFavorite = favorites.contains(widget.fixture.homeTeam.id) ||
         favorites.contains(widget.fixture.awayTeam.id);
 
