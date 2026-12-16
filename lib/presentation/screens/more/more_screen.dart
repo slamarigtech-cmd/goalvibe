@@ -1,5 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/datasources/local/favorites_service.dart';
@@ -92,15 +92,15 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [AppColors.secondary, AppColors.secondary.withOpacity(0.86)],
+                  colors: [AppColors.secondary, AppColors.secondary.withValues(alpha: 0.86)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withOpacity(0.4)),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
+                    color: Colors.black.withValues(alpha: 0.2),
                     blurRadius: 8,
                     offset: const Offset(0, 4),
                   ),
@@ -163,7 +163,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
             leading: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: const Color(0xFF00D084).withOpacity(0.15),
+                color: const Color(0xFF00D084).withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(Icons.smart_toy_rounded, color: Color(0xFF00D084), size: 20),
@@ -406,7 +406,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   Widget _buildSectionHeader(String title) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: Theme.of(context).cardColor.withOpacity(0.5),
+      color: Theme.of(context).cardColor.withValues(alpha: 0.5),
       child: Text(
         title.toUpperCase(),
         style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 12),
