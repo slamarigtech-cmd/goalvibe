@@ -1305,7 +1305,7 @@ async function findMatch(fixtureId) {
 
   // Try ESPN match summary
   try {
-    const summary = await espnService.getMatchSummary(espnFixtureId);
+    const summary = await espnService.getMatchSummary(fixtureId);
     if (summary && summary.header) {
       const comp = summary.header.competitions?.[0];
       if (comp) {
@@ -1365,9 +1365,12 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const knownMatch = MATCH_LOOKUP.get(Number(fixtureId));
   const espnFixtureId = knownMatch?.providerIds?.espn || fixtureId;
   const apiFixtureId = knownMatch?.providerIds?.['api-football'] || fixtureId;
+  const knownMatch = MATCH_LOOKUP.get(Number(fixtureId));
+  const espnFixtureId = knownMatch?.providerIds?.espn || fixtureId;
+  const apiFixtureId = knownMatch?.providerIds?.['api-football'] || fixtureId;
   const providerResults = await Promise.allSettled([
     (async () => {
-      const summary = await espnService.getMatchSummary(fixtureId);
+      const summary = await espnService.getMatchSummary(espnFixtureId);
       return summary ? espnService.extractStatistics(summary) : [];
     })(),
     (async () => {
@@ -1409,9 +1412,12 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
+  const knownMatch = MATCH_LOOKUP.get(Number(fixtureId));
+  const espnFixtureId = knownMatch?.providerIds?.espn || fixtureId;
+  const apiFixtureId = knownMatch?.providerIds?.['api-football'] || fixtureId;
   const providerResults = await Promise.allSettled([
     (async () => {
-      const summary = await espnService.getMatchSummary(fixtureId);
+      const summary = await espnService.getMatchSummary(espnFixtureId);
       return summary ? espnService.extractLineups(summary) : [];
     })(),
     (async () => {
@@ -1472,9 +1478,12 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
+  const knownMatch = MATCH_LOOKUP.get(Number(fixtureId));
+  const espnFixtureId = knownMatch?.providerIds?.espn || fixtureId;
+  const apiFixtureId = knownMatch?.providerIds?.['api-football'] || fixtureId;
   const providerResults = await Promise.allSettled([
     (async () => {
-      const summary = await espnService.getMatchSummary(fixtureId);
+      const summary = await espnService.getMatchSummary(espnFixtureId);
       return summary ? espnService.extractEvents(summary) : [];
     })(),
     (async () => {
@@ -1759,7 +1768,7 @@ app.get('/predictions/:fixtureId', async (req, res) => {
     let liveStats = null;
     let lineupSummary = '';
     try {
-      const summary = await espnService.getMatchSummary(fixtureId);
+      const summary = await espnService.getMatchSummary(espnFixtureId);
       if (summary) {
         const rosters = espnService.extractLineups(summary);
         if (rosters.length > 0) {
