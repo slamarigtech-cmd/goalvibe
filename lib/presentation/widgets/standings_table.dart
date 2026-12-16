@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../domain/entities/standing.dart';
 import '../../core/constants/app_colors.dart';
@@ -96,7 +96,7 @@ class StandingsTable extends StatelessWidget {
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      color: rankColor != null ? rankColor.withOpacity(0.06) : Colors.transparent,
+                      color: rankColor != null ? rankColor.withValues(alpha: 0.06) : Colors.transparent,
                       child: Row(
                         children: [
                           // Rank with zone bar indicator
@@ -175,7 +175,7 @@ class StandingsTable extends StatelessWidget {
           // ── Qualification Legend ──────────────────────────────────────────
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            color: AppColors.secondary.withOpacity(0.5),
+            color: AppColors.secondary.withValues(alpha: 0.5),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
