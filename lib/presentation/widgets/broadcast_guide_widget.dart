@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_colors.dart';
 import '../screens/common/in_app_browser_screen.dart';
 
@@ -331,9 +331,9 @@ class _BroadcastGuideWidgetState extends State<BroadcastGuideWidget> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: b.brandColor.withOpacity(0.2),
+                color: b.brandColor.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: b.brandColor.withOpacity(0.6)),
+                border: Border.all(color: b.brandColor.withValues(alpha: 0.6)),
               ),
               child: Icon(b.icon, color: Colors.white, size: 22),
             ),
@@ -361,7 +361,7 @@ class _BroadcastGuideWidgetState extends State<BroadcastGuideWidget> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.15),
+                          color: AppColors.primary.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
