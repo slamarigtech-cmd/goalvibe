@@ -2115,7 +2115,7 @@ app.get('/sports/live', async (req, res) => {
   if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
     return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
   }
-  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
   }
 
