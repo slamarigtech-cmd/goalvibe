@@ -79,6 +79,7 @@ class FavouritesScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
+                  if (favIds.isNotEmpty) ...[
                   // ── Favourite Teams Header Cards ──────────────────────────
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -112,8 +113,7 @@ class FavouritesScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-
-
+                  ],
 
                   if (followedLeagueIds.isNotEmpty) ...[
                     const _SectionTitle('Your Followed Competitions'),
@@ -137,15 +137,17 @@ class FavouritesScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  // ── Upcoming Fixtures ─────────────────────────────────────
-                  const _SectionTitle('Upcoming Fixtures'),
-                  ...favIds.map((id) => _TeamNextFixture(teamId: id)),
-                  const SizedBox(height: 16),
+                  if (favIds.isNotEmpty) ...[
+                    // ── Upcoming Fixtures ─────────────────────────────────────
+                    const _SectionTitle('Upcoming Fixtures'),
+                    ...favIds.map((id) => _TeamNextFixture(teamId: id)),
+                    const SizedBox(height: 16),
 
-                  // ── Recent Results ────────────────────────────────────────
-                  const _SectionTitle('Recent Results'),
-                  ...favIds.map((id) => _TeamRecentResults(teamId: id)),
-                  const SizedBox(height: 16),
+                    // ── Recent Results ────────────────────────────────────────
+                    const _SectionTitle('Recent Results'),
+                    ...favIds.map((id) => _TeamRecentResults(teamId: id)),
+                    const SizedBox(height: 16),
+                  ],
 
                   // ── Football News ─────────────────────────────────────────
                   Row(
