@@ -38,7 +38,7 @@ class LeagueDetailScreen extends ConsumerWidget {
               icon: Icon(isFollowed ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: isFollowed ? const Color(0xFFFFC857) : null),
               onPressed: () async {
-                await ref.read(favoriteLeaguesProvider.notifier).toggle(leagueId);
+                await ref.read(favoriteLeaguesProvider.notifier).toggle(leagueId, name: leagueName);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: Text(isFollowed ? 'Competition removed from Following' : 'Competition added to Following'),
