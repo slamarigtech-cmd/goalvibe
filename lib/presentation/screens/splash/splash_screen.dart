@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/datasources/local/favorites_service.dart';
 import '../main_screen.dart';
@@ -84,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   center: Alignment.center,
                   radius: 0.9,
                   colors: [
-                    AppColors.primary.withOpacity(0.08),
+                    AppColors.primary.withValues(alpha: 0.08),
                     AppColors.background,
                   ],
                 ),
@@ -109,7 +109,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.35),
+                            color: AppColors.primary.withValues(alpha: 0.35),
                             blurRadius: 28,
                             spreadRadius: 4,
                           ),
@@ -169,10 +169,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF00D084).withOpacity(0.12),
+                        color: const Color(0xFF00D084).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: const Color(0xFF00D084).withOpacity(0.35),
+                          color: const Color(0xFF00D084).withValues(alpha: 0.35),
                           width: 1,
                         ),
                       ),
@@ -211,14 +211,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary.withOpacity(0.7)),
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary.withValues(alpha: 0.7)),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Text(
                   'v1.0.0',
                   style: TextStyle(
-                    color: Colors.grey.withOpacity(0.6),
+                    color: Colors.grey.withValues(alpha: 0.6),
                     fontSize: 11,
                     letterSpacing: 1,
                   ),
