@@ -328,11 +328,10 @@ app.get('/providers/status', (req, res) => {
         ...apiFootballFailover.getStatus(),
       },
       footballData: { configured: Boolean(FOOTBALL_DATA_KEY) },
-      espn: { configured: true },
+      espn: { configured: true, role: 'secondary_fallback' },
       theSportsDb: { configured: true },
       sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), role: 'tertiary_fallback', baseUrl: sportApiService.SPORTAPI_BASE_URL },
       sportScore: { configured: true, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
-      espn: { configured: true, role: 'secondary_fallback' },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
   });
