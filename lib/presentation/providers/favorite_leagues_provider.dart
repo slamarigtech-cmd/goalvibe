@@ -11,8 +11,8 @@ class FavoriteLeaguesNotifier extends StateNotifier<List<int>> {
 
   FavoriteLeaguesNotifier(this._service) : super(_service.getFavoriteLeagues());
 
-  Future<void> toggle(int leagueId) async {
-    await _service.toggleFavoriteLeague(leagueId);
+  Future<void> toggle(int leagueId, {String? name}) async {
+    await _service.toggleFavoriteLeague(leagueId, name: name);
     state = _service.getFavoriteLeagues();
   }
 
