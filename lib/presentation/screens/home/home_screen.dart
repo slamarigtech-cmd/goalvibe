@@ -188,6 +188,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       body: Column(
         children: [
           const BannerAdWidget(),
+          _buildWelcomeHeader(liveCount, followedTeamIds.length),
           _buildFollowingFilter(followedTeamIds.length),
           _buildFilterAndDateBar(liveCount, fixturesAsync),
           Expanded(
@@ -197,6 +198,124 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildWelcomeHeader(int liveCount, int followedCount) {
+    final today = DateFormat('EEEE, d MMMM').format(DateTime.now());
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF214FD6), Color(0xFF10234B), Color(0xFF0B1530)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.info.withValues(alpha: 0.22)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.16),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.wb_sunny_outlined, color: Color(0xFF9DEBFF), size: 15),
+              const SizedBox(width: 7),
+              Text(
+                today.toUpperCase(),
+                style: const TextStyle(
+                  color: Color(0xFFC6D8FF),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bolt_rounded, color: Color(0xFF8DEBFF), size: 13),
+                    SizedBox(width: 4),
+                    Text('MATCHDAY', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Feel every moment.',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 23,
+              height: 1.12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Live scores. Big moments. Your teams.',
+            style: TextStyle(color: Color(0xFFD0DFFF), fontSize: 12, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _buildHeroStat(Icons.circle, liveCount.toString(), 'LIVE NOW', const Color(0xFFFF6480)),
+              const SizedBox(width: 20),
+              _buildHeroStat(Icons.favorite_rounded, followedCount.toString(), 'FOLLOWING', const Color(0xFF8DEBFF)),
+              const Spacer(),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'AI match predictions',
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PredictionsScreen()),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF214FD6), size: 20),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroStat(IconData icon, String value, String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: color, size: 10),
+        const SizedBox(width: 5),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(value, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800, height: 1)),
+            const SizedBox(height: 3),
+            Text(label, style: const TextStyle(color: Color(0xFFB9CBEA), fontSize: 8, fontWeight: FontWeight.w700, letterSpacing: 0.7)),
+          ],
+        ),
+      ],
     );
   }
 
