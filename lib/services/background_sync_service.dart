@@ -188,13 +188,12 @@ class BackgroundSyncService {
     try {
       await Workmanager().initialize(
         callbackDispatcher,
-        isInDebugMode: false,
       );
       await Workmanager().registerPeriodicTask(
         kBackgroundSyncTaskName,
         kBackgroundSyncTaskName,
         frequency: const Duration(minutes: 15),
-        existingWorkPolicy: ExistingWorkPolicy.keep,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
         constraints: Constraints(
           networkType: NetworkType.connected,
         ),
