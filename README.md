@@ -25,11 +25,15 @@ Ad delivery depends on network availability, inventory, account approval, app co
 
 ## Important remaining limitations
 
-- The player directory currently aggregates players from followed clubs; it is not yet a universal global player database.
-- Commentary is based on available match events, not a full editorial commentary feed.
-- Streaming availability still depends on finding legally licensed streams in each country and competition. GoalVibe does not guarantee a live video feed for every fixture.
-- HLS/MP4 playback requires a valid, reachable stream URL and compatible encoding; the app does not source or sublicense broadcast feeds.
+- Player directory aggregates players from followed clubs; it is not yet a universal global player database.
+- Commentary uses available match events, not a full editorial commentary feed.
+- Streaming availability depends on finding legally licensed streams in each country and competition.
+- HLS/MP4 playback requires a valid, accessible stream URL and compatible encoding.
+- Not every fixture will have a live video feed.
+- GoalVibe does not source or sublicense broadcast feeds.
 - Background delivery of every match event alert depends on the configured push provider and server-side event coverage.
+
+These are product/data coverage limitations, not promises of future provider availability.
 
 ## Build
 
