@@ -452,7 +452,7 @@ app.get('/fixtures/live', async (req, res) => {
       ? apiFootballClient.get('/fixtures', { params: { live: 'all' } }).then((r) => r.data?.response || [])
       : Promise.resolve([]),
   ]);
-  const sportScore = providers[0].status === 'fulfilled' ? providers[0].value.map((item) => normalizeSimpleProviderFixture(item, 'sportscore.com')).filter(Boolean) : [];
+  const sportScore = providers[0].status === 'fulfilled' ? providers[0].value.filter((item) => item.isLive).map((item) => normalizeSimpleProviderFixture(item, 'sportscore.com')).filter(Boolean) : [];
   const espn = providers[1].status === 'fulfilled' ? providers[1].value.map((item) => ({
     ...item,
     source: 'espn',
@@ -1370,7 +1370,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
     })(),
     (async () => {
       if (!API_FOOTBALL_KEY) return [];
-      const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: fixtureId } });
+      const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: apiFixtureId } });
       return (r.data?.response || []).flatMap((entry) =>
         (entry.statistics || []).filter((item) => item.type && item.value != null)
           .map((item) => ({ team: entry.team, type: item.type, value: item.value })),
