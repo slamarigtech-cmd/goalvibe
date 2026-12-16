@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/league_provider.dart';
+import '../../providers/favorite_leagues_provider.dart';
 import '../../widgets/standings_table.dart';
 import '../../widgets/banner_ad_widget.dart';
 import '../../widgets/league_scorers_brackets_widget.dart';
@@ -21,6 +22,8 @@ class LeagueDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final standingsAsync = ref.watch(leagueStandingsProvider(leagueId));
+    final followedLeagues = ref.watch(favoriteLeaguesProvider);
+    final isFollowed = followedLeagues.contains(leagueId);
     final fixtureKey = '$leagueId-${ApiConstants.season}';
     final fixturesAsync = ref.watch(leagueFixturesProvider(fixtureKey));
 
