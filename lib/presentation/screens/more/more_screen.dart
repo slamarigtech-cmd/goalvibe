@@ -31,6 +31,9 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   bool _kickoffAlertsEnabled = true;
   bool _goalAlertsEnabled = true;
   bool _aiDigestEnabled = true;
+  bool _halfTimeAlertsEnabled = true;
+  bool _fullTimeAlertsEnabled = true;
+  bool _redCardAlertsEnabled = true;
 
   @override
   void initState() {
@@ -40,6 +43,9 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     _kickoffAlertsEnabled = _favoritesService.areKickoffAlertsEnabled();
     _goalAlertsEnabled = _favoritesService.areGoalAlertsEnabled();
     _aiDigestEnabled = _favoritesService.areAiDigestAlertsEnabled();
+    _halfTimeAlertsEnabled = _favoritesService.areHalfTimeAlertsEnabled();
+    _fullTimeAlertsEnabled = _favoritesService.areFullTimeAlertsEnabled();
+    _redCardAlertsEnabled = _favoritesService.areRedCardAlertsEnabled();
   }
 
   Future<void> _rateApp() async {
@@ -291,6 +297,36 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               onChanged: (val) async {
                 setState(() => _goalAlertsEnabled = val);
                 await _favoritesService.setGoalAlertsEnabled(val);
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Half-Time Alerts', style: TextStyle(fontSize: 14)),
+              subtitle: const Text('Notify when a followed match reaches half-time', style: TextStyle(fontSize: 12)),
+              value: _halfTimeAlertsEnabled,
+              activeColor: AppColors.primary,
+              onChanged: (val) async {
+                setState(() => _halfTimeAlertsEnabled = val);
+                await _favoritesService.setHalfTimeAlertsEnabled(val);
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Full-Time Alerts', style: TextStyle(fontSize: 14)),
+              subtitle: const Text('Notify when a followed match is completed', style: TextStyle(fontSize: 12)),
+              value: _fullTimeAlertsEnabled,
+              activeColor: AppColors.primary,
+              onChanged: (val) async {
+                setState(() => _fullTimeAlertsEnabled = val);
+                await _favoritesService.setFullTimeAlertsEnabled(val);
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Red Card Alerts', style: TextStyle(fontSize: 14)),
+              subtitle: const Text('Show red-card alerts while viewing a match centre', style: TextStyle(fontSize: 12)),
+              value: _redCardAlertsEnabled,
+              activeColor: AppColors.primary,
+              onChanged: (val) async {
+                setState(() => _redCardAlertsEnabled = val);
+                await _favoritesService.setRedCardAlertsEnabled(val);
               },
             ),
             SwitchListTile(
