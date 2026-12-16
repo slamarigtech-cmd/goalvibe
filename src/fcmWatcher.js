@@ -73,34 +73,36 @@ async function pollAndDispatch() {
       const away = m.teams?.away;
       if (!id || !home || !away) continue;
 
-      const scoreStr = `${m.goals?.home ?? 0}-${m.goals?.away ?? 0}`;
+      const hasScore = m.goals?.home != null && m.goals?.away != null;
+      const scoreStr = hasScore ? `${m.goals.home}-${m.goals.away}` : null;
       const prevScore = knownScores.get(id);
       const kickKey = `fcm_kick_${id}`;
 
       if (!prevScore && !notifiedKeys.has(kickKey)) {
         notifiedKeys.add(kickKey);
         const title = `Kickoff! ${home.name} vs ${away.name}`;
-        const body = `${m.league?.name || 'Match'} is now LIVE. Tap to follow live scores & tracker!`;
-        const payload = `match|${id}|${home.name}|${away.name}|${m.goals?.home ?? 0}|${m.goals?.away ?? 0}|1H|0`;
+        const body = `${m.league?.name || 'Match'} is now LIVE. Tap to view verified match details.`;
+        const payload = `match|${id}|${home.name}|${away.name}|${m.goals?.home ?? ''}|${m.goals?.away ?? ''}|1H|0`;
         await Promise.all([
           sendTopicPush(`team_${home.id}`, title, body, payload),
           sendTopicPush(`team_${away.id}`, title, body, payload),
         ]);
-      } else if (prevScore && prevScore !== scoreStr) {
+      } else if (prevScore && scoreStr && prevScore !== scoreStr) {
         const goalKey = `fcm_goal_${id}_${scoreStr}`;
         if (!notifiedKeys.has(goalKey)) {
           notifiedKeys.add(goalKey);
-          const min = m.fixture?.status?.elapsed || 45;
-          const title = `GOAL! ${home.name} ${m.goals?.home ?? 0} - ${m.goals?.away ?? 0} ${away.name}`;
-          const body = `Live goal (${min}') in ${m.league?.name || 'match'}! Tap for instant match timeline.`;
-          const payload = `match|${id}|${home.name}|${away.name}|${m.goals?.home ?? 0}|${m.goals?.away ?? 0}|1H|0`;
+          const minute = m.fixture?.status?.elapsed;
+          const minuteText = minute == null ? '' : ` (${minute}')`;
+          const title = `GOAL! ${home.name} ${m.goals.home} - ${m.goals.away} ${away.name}`;
+          const body = `Score updated${minuteText} in ${m.league?.name || 'match'}. Tap for verified match details.`;
+          const payload = `match|${id}|${home.name}|${away.name}|${m.goals.home}|${m.goals.away}|1H|0`;
           await Promise.all([
             sendTopicPush(`team_${home.id}`, title, body, payload),
             sendTopicPush(`team_${away.id}`, title, body, payload),
           ]);
         }
       }
-      knownScores.set(id, scoreStr);
+      if (scoreStr) knownScores.set(id, scoreStr);
     }
 
     // 2. Check upcoming matches within ~60 minutes for newly confirmed lineups
