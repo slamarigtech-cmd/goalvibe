@@ -118,30 +118,30 @@ class ProfileScreen extends ConsumerWidget {
               color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Column(
-              children: [
-                RadioListTile<ThemeMode>(
-                  title: const Text('Dark Mode'),
-                  subtitle: const Text('Optimized for low-light & OLED screens'),
-                  value: ThemeMode.dark,
-                  groupValue: themeMode,
-                  activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    if (val != null) ref.read(themeModeProvider.notifier).setThemeMode(val);
-                  },
-                ),
-                const Divider(height: 1),
-                RadioListTile<ThemeMode>(
-                  title: const Text('Light Mode'),
-                  subtitle: const Text('Clean white & bright interface'),
-                  value: ThemeMode.light,
-                  groupValue: themeMode,
-                  activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    if (val != null) ref.read(themeModeProvider.notifier).setThemeMode(val);
-                  },
-                ),
-              ],
+            child: RadioGroup<ThemeMode>(
+              groupValue: themeMode,
+              onChanged: (value) {
+                if (value != null) {
+                  ref.read(themeModeProvider.notifier).setThemeMode(value);
+                }
+              },
+              child: Column(
+                children: [
+                  RadioListTile<ThemeMode>(
+                    title: const Text('Dark Mode'),
+                    subtitle: const Text('Optimized for low-light & OLED screens'),
+                    value: ThemeMode.dark,
+                    activeColor: AppColors.primary,
+                  ),
+                  const Divider(height: 1),
+                  RadioListTile<ThemeMode>(
+                    title: const Text('Light Mode'),
+                    subtitle: const Text('Clean white & bright interface'),
+                    value: ThemeMode.light,
+                    activeColor: AppColors.primary,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 32),
