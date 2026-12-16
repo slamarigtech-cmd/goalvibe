@@ -228,13 +228,27 @@ class FavoritesService {
     } catch (_) {}
   }
   
-  Future<void> toggleFavoriteLeague(int leagueId) async {
+  Map<String, String> getFavoriteLeagueDetails() {
+    try {
+      if (!Hive.isBoxOpen(boxName)) return {};
+      final raw = _box.get('favorite_league_details', defaultValue: <String, String>{});
+      if (raw is Map) return raw.map((key, value) => MapEntry(key.toString(), value.toString()));
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> toggleFavoriteLeague(int leagueId, {String? name}) async {
     if (!Hive.isBoxOpen(boxName)) return;
     final leagues = getFavoriteLeagues();
     if (leagues.contains(leagueId)) {
       leagues.remove(leagueId);
     } else {
       leagues.add(leagueId);
+      if (name != null && name.trim().isNotEmpty) {
+        final details = getFavoriteLeagueDetails();
+        details[leagueId.toString()] = name.trim();
+        await _box.put('favorite_league_details', details);
+      }
     }
     await _box.put('favorite_leagues', leagues);
   }
