@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -40,9 +40,9 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.1),
+              color: AppColors.primary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.primary.withOpacity(0.35)),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
@@ -309,7 +309,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
             color: fixture.isLive
-                ? Colors.redAccent.withOpacity(0.2)
+                ? Colors.redAccent.withValues(alpha: 0.2)
                 : Colors.white10,
             borderRadius: BorderRadius.circular(4),
           ),
@@ -488,7 +488,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
       decoration: BoxDecoration(
         color: AppColors.secondary,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -569,7 +569,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                     border: Border.all(color: iconColor, width: 2),
                     boxShadow: [
                       BoxShadow(
-                        color: iconColor.withOpacity(0.3),
+                        color: iconColor.withValues(alpha: 0.3),
                         blurRadius: 6,
                         spreadRadius: 1,
                       ),
@@ -706,7 +706,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withOpacity(0.2),
+                    color: Colors.amber.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(3),
                   ),
                   child: const Text('P',
@@ -722,7 +722,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withOpacity(0.2),
+                    color: Colors.redAccent.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(3),
                   ),
                   child: const Text('OG',
@@ -1131,9 +1131,9 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.secondary.withOpacity(0.6),
+            color: AppColors.secondary.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
           ),
           child: Row(
             children: [
@@ -1259,7 +1259,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
         border: Border.all(color: Colors.white12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.5),
+            color: Colors.black.withValues(alpha: 0.5),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -1301,10 +1301,10 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withOpacity(0.2),
+                    color: Colors.redAccent.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(6),
                     border:
-                        Border.all(color: Colors.redAccent.withOpacity(0.5)),
+                        Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1374,9 +1374,9 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withOpacity(0.2),
+                          Colors.black.withValues(alpha: 0.2),
                           Colors.transparent,
-                          Colors.black.withOpacity(0.8),
+                          Colors.black.withValues(alpha: 0.8),
                         ],
                       ),
                     ),
@@ -1387,12 +1387,12 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                       height: 58,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.black.withOpacity(0.65),
+                        color: Colors.black.withValues(alpha: 0.65),
                         border: Border.all(
-                            color: Colors.white.withOpacity(0.9), width: 2),
+                            color: Colors.white.withValues(alpha: 0.9), width: 2),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.6),
+                            color: Colors.black.withValues(alpha: 0.6),
                             blurRadius: 16,
                             spreadRadius: 3,
                           ),
@@ -1413,7 +1413,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.7),
+                          color: Colors.black.withValues(alpha: 0.7),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
