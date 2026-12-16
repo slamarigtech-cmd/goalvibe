@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/datasources/local/favorites_service.dart';
 import '../main_screen.dart';
@@ -117,8 +118,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(44),
-                        child: Image.asset(
-                          'assets/images/app_logo.png',
+                        child: SvgPicture.asset(
+                          'assets/images/goalvibe_logo.svg',
                           width: 88,
                           height: 88,
                           fit: BoxFit.cover,
@@ -141,7 +142,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             ),
                           ),
                           TextSpan(
-                            text: 'Pulse',
+                            text: 'Vibe',
                             style: TextStyle(
                               color: AppColors.primary,
                               fontSize: 26,
