@@ -380,18 +380,27 @@ async function loadLeagueFixtures(code) {
     console.log(`[preload] Loaded ${normalized.length} fixtures for ${code}`);
     return normalized;
   } catch (e) {
-    console.warn(`[preload] Failed for ${code}:`, e.message);
+    const status = e.response?.status ? `HTTP ${e.response.status}` : 'network error';
+    const providerMessage = e.response?.data?.message || e.response?.data?.error || e.message;
+    console.warn(`[preload] Football-Data.org ${code} failed (${status}): ${providerMessage}`);
     return [];
   }
 }
 
 async function preloadAllFixtures() {
-  const codes = ['PL', 'PD', 'SA', 'BL1', 'FL1', 'CL', 'ELC'];
+  if (!FOOTBALL_DATA_KEY) {
+    console.log('[preload] Skipped: FOOTBALL_DATA_API_KEY is not configured; other live-score providers remain available.');
+    return;
+  }
+
+  // Only preload competitions used by the app's supported league map.
+  // Avoid unsupported aliases such as ELC, which can return HTTP 400.
+  const codes = ['PL', 'PD', 'SA', 'BL1', 'FL1', 'CL'];
   const all = [];
   for (const code of codes) {
     const list = await loadLeagueFixtures(code);
     all.push(...list);
-    // polite 6-second delay between requests to avoid free tier 10 req/min rate limit
+    // Stay within the provider's request-rate limits.
     await new Promise(resolve => setTimeout(resolve, 6000));
   }
   ALL_SEASON_FIXTURES = all;
