@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1100">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#071735"/><stop offset=".55" stop-color="#09275b"/><stop offset="1" stop-color="#020b1d"/></linearGradient>
+ <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#75efff"/><stop offset=".5" stop-color="#13b9ff"/><stop offset="1" stop-color="#2755ff"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#168fff" stop-opacity=".6"/><stop offset="1" stop-color="#168fff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#20d58a"/><stop offset="1" stop-color="#064b39"/></linearGradient>
+ <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="720" height="1100" rx="42" fill="url(#bg)"/>
+<ellipse cx="360" cy="760" rx="390" ry="260" fill="url(#glow)"/>
+<g opacity=".75" fill="none" stroke="#35cfff"><path d="M0 540 Q360 320 720 540" stroke-width="3"/><path d="M0 590 Q360 370 720 590" stroke-width="2" opacity=".6"/><path d="M0 650 Q360 430 720 650" stroke-width="2" opacity=".35"/></g>
+<g fill="#e6f8ff" opacity=".9"><circle cx="34" cy="430" r="7"/><circle cx="70" cy="400" r="6"/><circle cx="106" cy="380" r="7"/><circle cx="614" cy="380" r="7"/><circle cx="650" cy="400" r="6"/><circle cx="686" cy="430" r="7"/></g>
+<path d="M0 920 Q360 850 720 920 V1100 H0Z" fill="url(#grass)"/>
+<path d="M0 975 Q360 905 720 975" fill="none" stroke="#c5fff1" stroke-opacity=".35" stroke-width="4"/>
+<ellipse cx="360" cy="945" rx="210" ry="35" fill="#0a152b" opacity=".55" filter="url(#soft)"/>
+<g transform="translate(360 245)">
+ <path d="M-240 35 Q-85 -115 65 -112 Q-30 -55 -110 70 Q10 -35 190 -5 Q40 40 -55 145 Q45 72 220 110" fill="none" stroke="url(#cyan)" stroke-width="23" stroke-linecap="round"/>
+ <circle r="120" fill="#dcefff" stroke="#55dcff" stroke-width="10"/>
+ <path d="M0 -42 42 -12 26 38 -26 38 -42 -12Z" fill="#09224c"/>
+ <path d="M0 -120 -40 -86 -42 -42 0 -68 42 -42 40 -86Z M-104 -52 -62 -66 -42 -12 -78 24 -112 -8Z M104 -52 62 -66 42 -12 78 24 112 -8Z M-70 88 -76 42 -26 38 0 78 -28 112Z M70 88 76 42 26 38 0 78 28 112Z" fill="#163d78"/>
+</g>
+<text x="360" y="510" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="92" font-weight="800">Goal<tspan fill="#20caff">Vibe</tspan></text>
+<text x="360" y="572" text-anchor="middle" fill="#cceeff" font-family="Arial,sans-serif" font-size="32" font-style="italic">Live Football. Real Vibes.</text>
+<path d="M185 610 Q360 665 535 610" fill="none" stroke="#23caff" stroke-width="5" stroke-linecap="round"/>
+<g transform="translate(360 805)">
+ <circle r="112" fill="#f1f8ff" stroke="#66dfff" stroke-width="8"/>
+ <path d="M0 -38 38 -12 24 32 -24 32 -38 -12Z" fill="#153d77"/>
+ <path d="M0 -112 -38 -82 -40 -40 0 -62 40 -40 38 -82Z M-96 -45 -58 -58 -38 -12 -70 20 -102 -5Z M96 -45 58 -58 38 -12 70 20 102 -5Z M-64 82 -70 40 -24 32 0 70 -26 102Z M64 82 70 40 24 32 0 70 26 102Z" fill="#153d77"/>
+</g>
+</svg>
