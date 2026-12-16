@@ -8,6 +8,7 @@ const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
+const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
