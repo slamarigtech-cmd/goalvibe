@@ -30,8 +30,12 @@ const MAJOR_LEAGUES = [
 function normalizeEspnEvent(event, leagueInfo = {}) {
   const comp = event.competitions?.[0] || {};
   const competitors = comp.competitors || [];
-  const homeComp = competitors.find(c => c.homeAway === 'home') || competitors[0] || {};
-  const awayComp = competitors.find(c => c.homeAway === 'away') || competitors[1] || {};
+  const homeComp = competitors.find(c => c.homeAway === 'home') || {};
+  const awayComp = competitors.find(c => c.homeAway === 'away') || {};
+  const eventId = Number.parseInt(event.id, 10);
+  const homeName = homeComp.team?.displayName || homeComp.team?.name;
+  const awayName = awayComp.team?.displayName || awayComp.team?.name;
+  if (!Number.isFinite(eventId) || !homeName || !awayName) return null;
 
   const statusType = event.status?.type || {};
   const isLive = statusType.state === 'in';
@@ -45,7 +49,9 @@ function normalizeEspnEvent(event, leagueInfo = {}) {
       statusShort = 'HT';
       statusLong = 'Halftime';
     } else {
-      statusShort = event.status?.period === 1 ? '1H' : '2H';
+      statusShort = event.status?.period === 1
+        ? '1H'
+        : (event.status?.period === 2 ? '2H' : 'LIVE');
       statusLong = statusType.detail || 'In Play';
     }
   } else if (isFinished) {
@@ -56,27 +62,26 @@ function normalizeEspnEvent(event, leagueInfo = {}) {
   let elapsed = null;
   if (event.status?.displayClock) {
     elapsed = parseInt(event.status.displayClock.replace("'", ''));
-  } else if (isLive) {
-    elapsed = event.status?.clock ? Math.floor(event.status.clock / 60) : 1;
-  } else if (isFinished) {
-    elapsed = 90;
+  } else if (isLive && event.status?.clock != null) {
+    elapsed = Math.floor(event.status.clock / 60);
   }
 
   const homeScore = homeComp.score != null ? parseInt(homeComp.score) : null;
   const awayScore = awayComp.score != null ? parseInt(awayComp.score) : null;
 
-  const eventDate = event.date || new Date().toISOString();
+  const eventDate = event.date;
+  if (!eventDate || !Number.isFinite(Date.parse(eventDate))) return null;
   const timestamp = Math.floor(new Date(eventDate).getTime() / 1000);
 
-  const homeId = parseInt(homeComp.team?.id) || 1;
-  const awayId = parseInt(awayComp.team?.id) || 2;
-  const homeLogo = homeComp.team?.logo || `https://a.espncdn.com/i/teamlogos/soccer/500/${homeId}.png`;
-  const awayLogo = awayComp.team?.logo || `https://a.espncdn.com/i/teamlogos/soccer/500/${awayId}.png`;
+  const homeId = Number.parseInt(homeComp.team?.id, 10) || 0;
+  const awayId = Number.parseInt(awayComp.team?.id, 10) || 0;
+  const homeLogo = homeComp.team?.logo || '';
+  const awayLogo = awayComp.team?.logo || '';
 
   return {
     fixture: {
-      id: parseInt(event.id) || Math.floor(Math.random() * 1000000),
-      referee: comp.format?.regulation?.periods ? 'Official Referee' : 'Referee',
+      id: eventId,
+      referee: comp.officials?.[0]?.displayName || '',
       timezone: 'UTC',
       date: eventDate,
       timestamp: timestamp,
@@ -87,24 +92,24 @@ function normalizeEspnEvent(event, leagueInfo = {}) {
       },
     },
     league: {
-      id: leagueInfo.id || 39,
-      name: leagueInfo.name || (event.season?.slug ? event.season.slug.toUpperCase() : 'Football League'),
-      country: leagueInfo.country || 'World',
-      logo: leagueInfo.logo || (comp.league?.logos?.[0]?.href || 'https://a.espncdn.com/i/leaguelogos/soccer/500/23.png'),
+      id: leagueInfo.id || Number.parseInt(comp.league?.id, 10) || 0,
+      name: leagueInfo.name || comp.league?.name || '',
+      country: leagueInfo.country || '',
+      logo: leagueInfo.logo || comp.league?.logos?.[0]?.href || '',
       flag: '',
-      season: event.season?.year || 2024,
-      round: comp.altGameNote || event.season?.slug || 'Regular Season',
+      season: event.season?.year || new Date(eventDate).getUTCFullYear(),
+      round: comp.altGameNote || event.season?.slug || '',
     },
     teams: {
       home: {
         id: homeId,
-        name: homeComp.team?.displayName || homeComp.team?.name || 'Home Team',
+        name: homeName,
         logo: homeLogo,
         winner: homeComp.winner ?? null,
       },
       away: {
         id: awayId,
-        name: awayComp.team?.displayName || awayComp.team?.name || 'Away Team',
+        name: awayName,
         logo: awayLogo,
         winner: awayComp.winner ?? null,
       },
@@ -139,7 +144,7 @@ async function getLiveFixtures() {
     // Filter live matches
     const live = events.filter(e => e.status?.type?.state === 'in');
     if (live.length > 0) {
-      return live.map(e => normalizeEspnEvent(e));
+      return live.map(e => normalizeEspnEvent(e)).filter(Boolean);
     }
 
     // Also check major league feeds in parallel if 'all' returned 0 live
@@ -154,7 +159,8 @@ async function getLiveFixtures() {
     const majorEvents = majorResults.flat();
     const majorLive = majorEvents
       .filter(item => item.event.status?.type?.state === 'in')
-      .map(item => normalizeEspnEvent(item.event, item.league));
+      .map(item => normalizeEspnEvent(item.event, item.league))
+      .filter(Boolean);
 
     return majorLive;
   } catch (err) {
@@ -174,7 +180,7 @@ async function getFixturesByDate(dateStr) {
     const r = await axios.get(`${ESPN_BASE}/all/scoreboard?dates=${compactDate}`, { timeout: 9000 });
     const events = r.data?.events || [];
     if (events.length > 0) {
-      return events.map(e => normalizeEspnEvent(e));
+      return events.map(e => normalizeEspnEvent(e)).filter(Boolean);
     }
 
     // 2. Fallback to major leagues in parallel
@@ -187,7 +193,7 @@ async function getFixturesByDate(dateStr) {
     );
 
     const flat = majorResults.flat();
-    return flat.map(item => normalizeEspnEvent(item.event, item.league));
+    return flat.map(item => normalizeEspnEvent(item.event, item.league)).filter(Boolean);
   } catch (err) {
     console.error(`[espnService] getFixturesByDate error for ${dateStr}:`, err.message);
     return [];
@@ -220,10 +226,10 @@ function extractLineups(summaryData) {
     const teamObj = r.team || comp.team || {};
     const playerList = r.roster || [];
 
-    const startersRaw = playerList.filter(p => p.starter);
+    const startersRaw = playerList.filter(p => p.starter && p.athlete?.id && p.athlete?.displayName);
     const colCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
     const startXI = startersRaw.map(p => {
-      const abbr = (p.position?.abbreviation || 'M').toUpperCase();
+      const abbr = (p.position?.abbreviation || '').toUpperCase();
       let row = 3;
       if (abbr === 'G' || abbr === 'GK') row = 1;
       else if (abbr.startsWith('D') || ['CB', 'LB', 'RB', 'WB', 'CD'].includes(abbr)) row = 2;
@@ -231,8 +237,8 @@ function extractLineups(summaryData) {
       colCounts[row] = (colCounts[row] || 0) + 1;
       return {
         player: {
-          id: parseInt(p.athlete?.id) || Math.floor(Math.random() * 100000),
-          name: p.athlete?.displayName || p.athlete?.fullName || 'Player',
+          id: parseInt(p.athlete.id, 10),
+          name: p.athlete.displayName,
           number: parseInt(p.jersey) || 0,
           pos: abbr,
           grid: `${row}:${colCounts[row]}`,
@@ -240,27 +246,27 @@ function extractLineups(summaryData) {
       };
     });
 
-    const substitutes = playerList.filter(p => !p.starter).map(p => ({
+    const substitutes = playerList.filter(p => !p.starter && p.athlete?.id && p.athlete?.displayName).map(p => ({
       player: {
-        id: parseInt(p.athlete?.id) || Math.floor(Math.random() * 100000),
-        name: p.athlete?.displayName || p.athlete?.fullName || 'Substitute',
+        id: parseInt(p.athlete.id, 10),
+        name: p.athlete.displayName,
         number: parseInt(p.jersey) || 0,
-        pos: p.position?.abbreviation || 'M',
+        pos: p.position?.abbreviation || '',
       }
     }));
 
     return {
       team: {
-        id: parseInt(teamObj.id) || (idx + 1),
-        name: teamObj.displayName || teamObj.name || 'Team',
-        logo: teamObj.logos?.[0]?.href || `https://a.espncdn.com/i/teamlogos/soccer/500/${teamObj.id}.png`,
+        id: parseInt(teamObj.id, 10) || 0,
+        name: teamObj.displayName || teamObj.name || '',
+        logo: teamObj.logos?.[0]?.href || '',
       },
-      formation: r.formation || '4-3-3',
+      formation: r.formation || '',
       startXI: startXI,
       substitutes: substitutes,
       coach: {
-        id: 1,
-        name: r.coach?.[0]?.displayName || 'Head Coach',
+        id: parseInt(r.coach?.[0]?.id, 10) || 0,
+        name: r.coach?.[0]?.displayName || '',
         photo: null,
       },
     };
@@ -275,19 +281,27 @@ function extractEvents(summaryData) {
   const details = summaryData.header?.competitions?.[0]?.details || summaryData.plays || [];
   const competitors = summaryData.header?.competitions?.[0]?.competitors || [];
 
-  return details.map(d => {
+  return details.filter((d) => {
+    const elapsed = d.clock?.displayValue
+      ? Number.parseInt(d.clock.displayValue.replace("'", ''), 10)
+      : (d.clock?.value != null ? Math.floor(d.clock.value / 60) : null);
+    return Number.isFinite(elapsed) && elapsed > 0 &&
+      Number.isFinite(Number.parseInt(d.team?.id, 10)) &&
+      Boolean(d.team?.displayName || d.team?.name);
+  }).map(d => {
     const isGoal = d.scoringPlay === true;
     const isRedCard = d.redCard === true;
     const isYellowCard = d.yellowCard === true;
     const isPenalty = d.penaltyKick === true;
-    const isSub = d.participants?.length >= 2 && !isGoal;
+    const eventLabel = d.type?.text || d.type?.name || d.text || '';
+    const isSub = /substitution/i.test(eventLabel);
 
     let type = 'Goal';
-    let detail = 'Normal Goal';
+    let detail = 'Goal';
 
     if (isGoal) {
       type = 'Goal';
-      detail = isPenalty ? 'Penalty' : (d.ownGoal ? 'Own Goal' : 'Normal Goal');
+      detail = isPenalty ? 'Penalty' : (d.ownGoal ? 'Own Goal' : 'Goal');
     } else if (isRedCard) {
       type = 'Card';
       detail = 'Red Card';
@@ -299,32 +313,37 @@ function extractEvents(summaryData) {
       detail = 'Substitution';
     } else {
       type = 'Event';
-      detail = d.text || 'Match Event';
+      detail = d.text || '';
     }
 
-    const elapsed = d.clock?.displayValue ? parseInt(d.clock.displayValue.replace("'", '')) : (d.clock?.value ? Math.floor(d.clock.value / 60) : 0);
+    const elapsed = d.clock?.displayValue
+      ? Number.parseInt(d.clock.displayValue.replace("'", ''), 10)
+      : Math.floor(d.clock.value / 60);
     const athlete1 = d.participants?.[0]?.athlete || {};
-    const athlete2 = d.participants?.[1]?.athlete || {};
+    const assistParticipant = (d.participants || []).find((participant) =>
+      /assist/i.test(participant.type?.text || participant.type?.name || participant.role || '')
+    );
+    const assistAthlete = assistParticipant?.athlete || {};
 
     const teamComp = competitors.find(c => c.team?.id === d.team?.id) || {};
 
     return {
       time: {
-        elapsed: elapsed || 1,
+        elapsed,
         extra: d.addedClock?.value ? Math.floor(d.addedClock.value / 60) : null,
       },
       team: {
         id: parseInt(d.team?.id) || 0,
-        name: d.team?.displayName || d.team?.name || 'Team',
-        logo: teamComp.team?.logo || `https://a.espncdn.com/i/teamlogos/soccer/500/${d.team?.id}.png`,
+        name: d.team?.displayName || d.team?.name || '',
+        logo: teamComp.team?.logo || '',
       },
       player: {
         id: parseInt(athlete1.id) || 0,
-        name: athlete1.displayName || 'Player',
+        name: athlete1.displayName || '',
       },
       assist: {
-        id: parseInt(athlete2.id) || null,
-        name: athlete2.displayName || null,
+        id: Number.parseInt(assistAthlete.id, 10) || null,
+        name: assistAthlete.displayName || null,
       },
       type: type,
       detail: detail,
@@ -346,22 +365,79 @@ function extractStatistics(summaryData) {
   teams.forEach((t, idx) => {
     const comp = competitors.find(c => c.team?.id === t.team?.id) || competitors[idx] || {};
     const teamObj = {
-      id: parseInt(t.team?.id || comp.team?.id) || (idx + 1),
-      name: t.team?.displayName || comp.team?.displayName || 'Team',
-      logo: comp.team?.logo || `https://a.espncdn.com/i/teamlogos/soccer/500/${t.team?.id}.png`,
+      id: parseInt(t.team?.id || comp.team?.id, 10) || 0,
+      name: t.team?.displayName || comp.team?.displayName || '',
+      logo: comp.team?.logo || '',
     };
+    if (teamObj.id <= 0 || !teamObj.name) return;
 
     const statisticsList = t.statistics || [];
     statisticsList.forEach(s => {
-      stats.push({
-        team: teamObj,
-        type: s.label || s.name,
-        value: s.displayValue ?? s.value ?? 0,
-      });
+      const type = s.label || s.name;
+      const value = s.displayValue ?? s.value;
+      if (type && value != null && teamObj.id > 0 && teamObj.name) {
+        stats.push({ team: teamObj, type, value });
+      }
     });
   });
 
   return stats;
+}
+
+async function getLeagueLeaders(leagueId) {
+  const league = MAJOR_LEAGUES.find((item) => String(item.id) === String(leagueId));
+  if (!league) throw new Error('ESPN does not support this competition.');
+  const response = await axios.get(
+    `${ESPN_BASE}/${league.code}/leaders`,
+    { timeout: 8000 },
+  );
+  const scorers = [];
+  const assists = [];
+
+  for (const category of response.data?.leaders || []) {
+    const name = (category.name || '').toLowerCase();
+    const leaders = (category.leaders || []).slice(0, 15).map((leader, index) => ({
+      rank: index + 1,
+      playerId: leader.athlete?.id || '',
+      name: leader.athlete?.displayName || '',
+      photo: leader.athlete?.headshot?.href || '',
+      team: leader.team?.displayName || '',
+      teamLogo: leader.team?.logos?.[0]?.href || '',
+      value: leader.value ?? null,
+    })).filter((leader) => leader.playerId && leader.name && leader.value != null);
+    if (name.includes('goal') || name.includes('score')) scorers.push(...leaders);
+    if (name.includes('assist')) assists.push(...leaders);
+  }
+  return { scorers, assists };
+}
+
+async function getLeagueBracket(leagueId) {
+  const league = MAJOR_LEAGUES.find((item) => String(item.id) === String(leagueId));
+  if (!league) throw new Error('ESPN does not support this competition.');
+  const response = await axios.get(
+    `${ESPN_BASE}/${league.code}/scoreboard`,
+    { timeout: 8000 },
+  );
+  const rounds = {};
+  for (const event of response.data?.events || []) {
+    const competition = event.competitions?.[0];
+    const competitors = competition?.competitors || [];
+    const home = competitors.find((item) => item.homeAway === 'home');
+    const away = competitors.find((item) => item.homeAway === 'away');
+    if (!home?.team?.displayName || !away?.team?.displayName) continue;
+
+    const round = competition.notes?.[0]?.headline ||
+      event.season?.type?.name || 'Tournament matches';
+    (rounds[round] ||= []).push({
+      id: event.id,
+      home: home.team.displayName,
+      homeScore: home.score == null ? null : Number(home.score),
+      away: away.team.displayName,
+      awayScore: away.score == null ? null : Number(away.score),
+      status: competition.status?.type?.shortDetail || 'NS',
+    });
+  }
+  return rounds;
 }
 
 module.exports = {
@@ -373,4 +449,6 @@ module.exports = {
   extractLineups,
   extractEvents,
   extractStatistics,
+  getLeagueLeaders,
+  getLeagueBracket,
 };
