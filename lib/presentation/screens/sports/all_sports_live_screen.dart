@@ -18,6 +18,7 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
   bool _loading = true;
   String? _error;
   String _selectedSport = 'All';
+  String _selectedMode = 'Live';
   Timer? _timer;
 
   static const _sports = [
@@ -79,9 +80,18 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final modeFiltered = _events.where((event) {
+      if (_selectedMode == 'Live') return event['isLive'] == true;
+      if (_selectedMode == 'Upcoming') return event['isUpcoming'] == true;
+      if (_selectedMode == 'Results') return event['isFinished'] == true;
+      return true;
+    }).toList();
     final filtered = _selectedSport == 'All'
-        ? _events
-        : _events.where((e) => e['sport'] == _selectedSport).toList();
+        ? modeFiltered
+        : modeFiltered.where((event) => event['sport'] == _selectedSport).toList();
+    final liveCount = _events.where((event) => event['isLive'] == true).length;
+    final upcomingCount = _events.where((event) => event['isUpcoming'] == true).length;
+    final resultCount = _events.where((event) => event['isFinished'] == true).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -95,6 +105,19 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'Live', label: Text('Live ($liveCount)'), icon: Icon(Icons.circle, size: 9)),
+                ButtonSegment(value: 'Upcoming', label: Text('Upcoming ($upcomingCount)')),
+                ButtonSegment(value: 'Results', label: Text('Results ($resultCount)')),
+              ],
+              selected: {_selectedMode},
+              onSelectionChanged: (selection) => setState(() => _selectedMode = selection.first),
+              showSelectedIcon: false,
+            ),
+          ),
           SizedBox(
             height: 46,
             child: ListView.separated(
@@ -204,7 +227,7 @@ class _AllSportsLiveScreenState extends State<AllSportsLiveScreen> {
                                               border: Border.all(color: AppColors.border),
                                             ),
                                             child: Text(
-                                              '${item['homeScore']} - ${item['awayScore']}',
+                                              '${item['homeScore'] ?? '—'} - ${item['awayScore'] ?? '—'}',
                                               style: TextStyle(
                                                 color: isLive ? AppColors.primary : AppColors.textPrimary,
                                                 fontSize: 18,
