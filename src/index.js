@@ -378,12 +378,26 @@ function normalizeTSDBEvent(e) {
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
-// Health
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
+// Health: report both legacy process cache and the shared Redis cache.
+// Redis is checked with PING so "configured" is never mistaken for "reachable".
+app.get('/health', async (req, res) => {
+  const sharedCacheHealth = await sharedCache.getHealth();
+  const legacyMemoryCacheKeys = cache.keys().length;
+  const sharedMemoryCacheKeys = sharedCacheHealth.memoryKeys;
+  const healthy = !sharedCacheHealth.configured || sharedCacheHealth.redisReachable;
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? 'ok' : 'degraded',
     uptime: Math.floor(process.uptime()),
-    cache_keys: cache.keys().length,
+    cache: {
+      sharedRedisConfigured: sharedCacheHealth.configured,
+      redisReachable: sharedCacheHealth.redisReachable,
+      redisStatus: sharedCacheHealth.redisStatus,
+      sharedMemoryCacheKeys,
+      legacyMemoryCacheKeys,
+      redisKeyCount: null,
+      note: 'Redis key count is not scanned to avoid expensive production-wide key enumeration.',
+    },
+    cache_keys: sharedMemoryCacheKeys + legacyMemoryCacheKeys,
     timestamp: new Date().toISOString(),
   });
 });
