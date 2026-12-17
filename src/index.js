@@ -456,7 +456,7 @@ function normalizeSimpleFixture(event, provider) {
 
 app.get('/fixtures/live', async (req, res) => {
   const cacheKey = 'goalvibe:live:football:v2';
-  const cached = getCached(cacheKey);
+  const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
   if (cached?.response?.length) {
     return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
   }
