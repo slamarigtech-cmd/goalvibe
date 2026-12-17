@@ -72,6 +72,7 @@ function normalizeHighlightly(m) {
   const score = state.score || m.score || {};
   const currentScore = String(score.current || m.currentScore || '');
   const scoreParts = currentScore.match(/^(\d+)\s*[-:]\s*(\d+)$/);
+
   return toFixture({
     id: m.id,
     date: m.date || m.startDate || m.kickoff,
@@ -79,16 +80,20 @@ function normalizeHighlightly(m) {
     elapsed: state.clock?.minute ?? state.clock ?? m.minute,
     homeName: home.name || home.displayName || m.homeTeamName,
     awayName: away.name || away.displayName || m.awayTeamName,
-    homeId: home.id, awayId: away.id,
-    homeLogo: home.logo || home.image || '', awayLogo: away.logo || away.image || '',
+    homeId: home.id,
+    awayId: away.id,
+    homeLogo: home.logo || home.image || '',
+    awayLogo: away.logo || away.image || '',
     homeScore: score.home ?? score.homeScore ?? scoreParts?.[1] ?? m.homeScore,
     awayScore: score.away ?? score.awayScore ?? scoreParts?.[2] ?? m.awayScore,
-    leagueId: m.league?.id, league: m.league?.name || m.leagueName || '',
+    leagueId: m.league?.id,
+    league: m.league?.name || m.leagueName || '',
     country: m.league?.country?.name || m.country?.name || '',
     leagueLogo: m.league?.logo || '',
     round: m.round || '',
   }, 'highlightly');
 }
+
 function normalizeAllSports(m) {
   const date = m.event_date && m.event_time ? `${m.event_date}T${m.event_time}:00Z` : m.event_date;
   const status = m.event_live === '1' ? `In progress ${m.event_status || ''}` : (m.event_status || '');
