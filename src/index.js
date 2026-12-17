@@ -471,26 +471,28 @@ app.get('/fixtures/live', async (req, res) => {
     { name: 'allsportsapi', enabled: Boolean(process.env.ALLSPORTS_API_KEY), fetch: () => footballProviderAdapters.getAllSportsLive() },
   ];
 
-  const results = [];
-  const tried = [];
-  for (const provider of candidates) {
-    if (provider.enabled === false) continue;
-    tried.push(provider.name);
-    try {
-      const items = await provider.fetch();
-      if (Array.isArray(items) && items.length) {
-        results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
-        // Keep the selected provider first; compatible backups enrich missing fields.
-        // Stop after the first usable feed to protect free API quotas.
-        break;
-      }
-    } catch (error) {
-      const status = error.response?.status;
-      if (![400, 401, 403, 404, 429].includes(status)) {
-        console.warn(`[fixtures/live] ${provider.name} failed; switching provider:`, error.message);
+  const { results, tried } = await sharedCache.singleFlight(`${cacheKey}:refresh`, async () => {
+    const results = [];
+    const tried = [];
+    for (const provider of candidates) {
+      if (provider.enabled === false) continue;
+      tried.push(provider.name);
+      try {
+        const items = await provider.fetch();
+        if (Array.isArray(items) && items.length) {
+          results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
+          // Stop at the first compatible feed to conserve free-tier request quotas.
+          break;
+        }
+      } catch (error) {
+        const status = error.response?.status;
+        if (![400, 401, 403, 404, 429].includes(status)) {
+          console.warn(`[fixtures/live] ${provider.name} failed; switching provider:`, error.message);
+        }
       }
     }
-  }
+    return { results, tried };
+  });
 
   if (!results.length) {
     const stale = await sharedCache.getStale(cacheKey);
