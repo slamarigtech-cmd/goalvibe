@@ -150,7 +150,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             const SizedBox(width: 8),
             const Text(
-              'goalvibe',
+              'GoalVibe',
               style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
