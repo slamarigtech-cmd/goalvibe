@@ -69,7 +69,7 @@ function normalizeHighlightly(m) {
   const state = m.state || {};
   const home = m.homeTeam || m.home || {};
   const away = m.awayTeam || m.away || {};
-  const score = state.score || m.score || {};
+  const score = state.score || m.score || {};\n  const currentScore = String(score.current || m.currentScore || '');\n  const scoreParts = currentScore.match(/^(\\d+)\\s*[-:]\\s*(\\d+)$/);
   return toFixture({
     id: m.id,
     date: m.date || m.startDate || m.kickoff,
@@ -89,7 +89,7 @@ function normalizeHighlightly(m) {
 }
 function normalizeAllSports(m) {
   const date = m.event_date && m.event_time ? `${m.event_date}T${m.event_time}:00Z` : m.event_date;
-  const status = m.event_status || (m.event_live === '1' ? 'Live' : '');
+  const status = m.event_live === '1' ? `In progress ${m.event_status || ''}` : (m.event_status || '');
   const result = String(m.event_final_result || m.event_ft_result || '').match(/^(\d+)\s*[-:]\s*(\d+)$/);
   const half = String(m.event_halftime_result || '').match(/^(\d+)\s*[-:]\s*(\d+)$/);
   const fixture = toFixture({
