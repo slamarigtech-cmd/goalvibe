@@ -8,6 +8,10 @@ services:
     envVars:
       - key: FOOTBALL_DATA_API_KEY
         sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
       - key: ENABLE_FOOTBALL_DATA_PRELOAD
         value: "false"
       - key: HIGHLIGHTLY_API_KEY
