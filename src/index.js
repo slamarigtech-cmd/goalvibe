@@ -399,7 +399,7 @@ app.get('/providers/status', (req, res) => {
       lineups: ['espn', 'api-football'],
       events: ['espn', 'api-football'],
       statistics: ['espn', 'api-football'],
-      world_cup_2026: ['worldcup26', 'espn', 'api-football'],
+      world_cup_2026: ['espn', 'api-football'],
       team_profiles: ['thesportsdb', 'football-data.org', 'api-football'],
     },
     cache: { sharedRedisConfigured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), fallback: 'process-memory', staleIfError: true },
