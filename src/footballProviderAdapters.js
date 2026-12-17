@@ -34,8 +34,9 @@ function parseScore(value) {
 }
 function statusFlags(raw) {
   const s = String(raw || '').toLowerCase();
-  const live = /first half|second half|half time|in progress|live|extra time|penalt|break time/.test(s);
   const finished = /finished|full time|after extra|after penalties|awarded/.test(s);
+  const live = !finished &&
+    /first half|second half|half time|in progress|live|extra time|penalt|break time/.test(s);
   const upcoming = !live && !finished && !/postponed|cancelled|abandoned|suspended/.test(s);
   return { live, finished, upcoming };
 }
