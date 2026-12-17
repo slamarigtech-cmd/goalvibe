@@ -32,7 +32,11 @@ try {
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
 const sharedCache = require('./sharedCache');
-const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
+const {
+  normalizeScoreboardEvent,
+  filterSportsEvents,
+  normalizeSportsEventContract,
+} = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
 const app = express();
@@ -2398,7 +2402,7 @@ app.get('/sports/live', async (req, res) => {
       ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
-    const all = results.flat();
+    const all = results.flat().map(normalizeSportsEventContract);
     const scoped = date
       ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
       : all;
