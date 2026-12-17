@@ -1,0 +1,69 @@
+'use strict';
+
+// Shared Redis REST cache (Upstash-compatible) with process-memory fallback.
+// Cache keys contain only public football data; provider credentials are never stored.
+const axios = require('axios');
+const memory = new Map();
+const inFlight = new Map();
+const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+
+function validKey(key) { return /^[a-zA-Z0-9:_-]{1,180}$/.test(key); }
+async function redisCommand(parts) {
+  if (!redisUrl || !redisToken) return null;
+  const response = await axios.post(redisUrl, parts, {
+    headers: { Authorization: `Bearer ${redisToken}`, 'Content-Type': 'application/json' },
+    timeout: 2500,
+  });
+  return response.data?.result ?? null;
+}
+async function get(key) {
+  const local = memory.get(key);
+  if (local && local.expiresAt > Date.now()) return local.value;
+  if (local) memory.delete(key);
+  if (!validKey(key) || !redisUrl || !redisToken) return null;
+  try {
+    const raw = await redisCommand(['GET', key]);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    memory.set(key, { value, expiresAt: Date.now() + 10000 });
+    return value;
+  } catch (error) {
+    console.warn('[cache] Redis read failed; using process-memory cache:', error.message);
+    return null;
+  }
+}
+async function set(key, value, ttlSeconds = 30, staleSeconds = 0) {
+  const serialized = JSON.stringify(value);
+  memory.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+  if (!validKey(key) || !redisUrl || !redisToken) return false;
+  try {
+    await redisCommand(['SET', key, serialized, 'EX', String(Math.max(1, ttlSeconds))]);
+    if (staleSeconds > 0) {
+      await redisCommand(['SET', `${key}:stale`, serialized, 'EX', String(Math.max(ttlSeconds, staleSeconds))]);
+    }
+    return true;
+  } catch (error) {
+    console.warn('[cache] Redis write failed; process-memory cache remains active:', error.message);
+    return false;
+  }
+}
+async function getStale(key) {
+  if (!validKey(key)) return null;
+  if (redisUrl && redisToken) {
+    try {
+      const raw = await redisCommand(['GET', `${key}:stale`]);
+      if (raw) return JSON.parse(raw);
+    } catch (error) {
+      console.warn('[cache] Redis stale read failed:', error.message);
+    }
+  }
+  return memory.get(key)?.value || null;
+}
+async function singleFlight(key, loader) {
+  if (inFlight.has(key)) return inFlight.get(key);
+  const promise = Promise.resolve().then(loader).finally(() => inFlight.delete(key));
+  inFlight.set(key, promise);
+  return promise;
+}
+module.exports = { get, set, getStale, singleFlight, isSharedConfigured: () => Boolean(redisUrl && redisToken) };
