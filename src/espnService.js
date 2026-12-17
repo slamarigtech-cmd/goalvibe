@@ -164,7 +164,8 @@ async function getLiveFixtures() {
 
     return majorLive;
   } catch (err) {
-    console.error('[espnService] getLiveFixtures error:', err.message);
+    const status = err.response?.status;
+    if (![400, 404].includes(status)) console.warn('[espnService] getLiveFixtures unavailable:', status || 'network', err.message);
     return [];
   }
 }
@@ -195,7 +196,8 @@ async function getFixturesByDate(dateStr) {
     const flat = majorResults.flat();
     return flat.map(item => normalizeEspnEvent(item.event, item.league)).filter(Boolean);
   } catch (err) {
-    console.error(`[espnService] getFixturesByDate error for ${dateStr}:`, err.message);
+    const status = err.response?.status;
+    if (![400, 404].includes(status)) console.warn(`[espnService] getFixturesByDate unavailable for ${dateStr}:`, status || 'network', err.message);
     return [];
   }
 }
