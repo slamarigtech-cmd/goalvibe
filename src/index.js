@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
+const crypto = require('crypto');
 const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
@@ -93,6 +94,50 @@ const youtubeClient = axios.create({
 // ─── Middleware ───────────────────────────────────────────────────────────────
 app.use(cors());
 app.use(express.json());
+
+// Shared GET-response cache protects every read-only API category, not only live scores.
+// TTLs follow data volatility; Redis is optional, with process-memory fallback.
+app.use(async (req, res, next) => {
+  if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path)) return next();
+  const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
+  const cacheKey = `goalvibe:http:${keyHash}`;
+  const path = req.path.toLowerCase();
+  const ttl = path.includes('/live') ? 10
+    : path.includes('/standings') ? 900
+    : path.includes('/lineups') || path.includes('/statistics') || path.includes('/events') ? 15
+    : path.startsWith('/teams/') || path.includes('/players/') ? 21600
+    : path.includes('/fixtures/') || path.includes('/fixtures') ? 60
+    : path.includes('/news') || path.includes('/highlights') ? 600
+    : 60;
+  try {
+    const cachedResponse = await sharedCache.get(cacheKey);
+    if (cachedResponse !== null && cachedResponse !== undefined) {
+      res.set('X-GoalVibe-Cache', 'HIT');
+      return res.json(cachedResponse);
+    }
+  } catch (_) { /* Cache failure must never interrupt the API. */ }
+
+  const sendJson = res.json.bind(res);
+  res.json = function cacheJson(body) {
+    if (res.statusCode >= 500) {
+      sharedCache.getStale(cacheKey).then((stale) => {
+        if (stale !== null && stale !== undefined) {
+          res.set('X-GoalVibe-Cache', 'STALE');
+          sendJson(stale);
+        } else {
+          sendJson(body);
+        }
+      }).catch(() => sendJson(body));
+      return res;
+    }
+    if (res.statusCode < 400) {
+      res.set('X-GoalVibe-Cache', 'MISS');
+      sharedCache.set(cacheKey, body, ttl, Math.max(ttl, Math.min(21600, ttl * 12))).catch(() => {});
+    }
+    return sendJson(body);
+  };
+  next();
+});
 
 // ─── League ID Maps ───────────────────────────────────────────────────────────
 // API-Football leagueId → Football-Data.org competition code
