@@ -81,8 +81,11 @@ function normalizeSportsEventContract(event) {
   };
 }
 
+const { mergeSportsEvents } = require('./providerMerge');
+
 module.exports = {
   normalizeScoreboardEvent,
   filterSportsEvents,
   normalizeSportsEventContract,
+  mergeSportsEvents,
 };
