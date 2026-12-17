@@ -4,6 +4,7 @@
 // Cache keys contain only public football data; provider credentials are never stored.
 const axios = require('axios');
 const memory = new Map();
+const staleMemory = new Map();
 const inFlight = new Map();
 const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || '';
@@ -36,6 +37,7 @@ async function get(key) {
 async function set(key, value, ttlSeconds = 30, staleSeconds = 0) {
   const serialized = JSON.stringify(value);
   memory.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+  if (staleSeconds > 0) staleMemory.set(key, { value, expiresAt: Date.now() + staleSeconds * 1000 });
   if (!validKey(key) || !redisUrl || !redisToken) return false;
   try {
     await redisCommand(['SET', key, serialized, 'EX', String(Math.max(1, ttlSeconds))]);
@@ -58,7 +60,10 @@ async function getStale(key) {
       console.warn('[cache] Redis stale read failed:', error.message);
     }
   }
-  return memory.get(key)?.value || null;
+  const local = staleMemory.get(key);
+  if (local && local.expiresAt > Date.now()) return local.value;
+  if (local) staleMemory.delete(key);
+  return null;
 }
 async function singleFlight(key, loader) {
   if (inFlight.has(key)) return inFlight.get(key);
