@@ -148,15 +148,41 @@ class MatchCard extends StatelessWidget {
   }
 
   Widget _buildTeam(String name, String logo, bool isHome) {
+    final crestUrl = logo.trim();
+    final hasValidCrest =
+        crestUrl.startsWith('https://') || crestUrl.startsWith('http://');
+    final initials = name
+        .trim()
+        .split(RegExp(r'\\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part.substring(0, 1).toUpperCase())
+        .join();
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CachedNetworkImage(
-          imageUrl: logo,
-          width: 44,
-          height: 44,
-          placeholder: (context, url) => const CircleAvatar(backgroundColor: Colors.grey, radius: 22),
-          errorWidget: (context, url, error) => const Icon(Icons.shield, size: 44, color: Colors.grey),
+        Container(
+          width: 48,
+          height: 48,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: hasValidCrest
+              ? CachedNetworkImage(
+                  imageUrl: crestUrl,
+                  fit: BoxFit.contain,
+                  placeholder: (_, __) => const Icon(
+                    Icons.shield_outlined,
+                    size: 30,
+                    color: AppColors.textMuted,
+                  ),
+                  errorWidget: (_, __, ___) => _crestFallback(initials),
+                )
+              : _crestFallback(initials),
         ),
         const SizedBox(height: 6),
         Text(
@@ -172,6 +198,21 @@ class MatchCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _crestFallback(String initials) {
+    return Center(
+      child: initials.isEmpty
+          ? const Icon(Icons.shield_outlined, color: AppColors.textMuted, size: 30)
+          : Text(
+              initials,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
     );
   }
 
