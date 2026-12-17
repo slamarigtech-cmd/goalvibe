@@ -343,6 +343,7 @@ app.get('/health', (req, res) => {
 
 app.get('/providers/status', (req, res) => {
   res.json({
+    providerPriority: ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26 (World Cup only)', 'api-football'],
     providers: {
       apiFootball: {
         configured: Boolean(API_FOOTBALL_KEY),
