@@ -580,9 +580,12 @@ app.get('/fixtures/live', async (req, res) => {
     if (stale?.response?.length) {
       return res.json({ response: stale.response, count: stale.response.length, sources: stale.sources || ['stale-cache'], source: 'stale-cache', stale: true });
     }
-    return res.status(503).json({
-      error: 'provider_unavailable',
-      message: 'No compatible live-score provider returned data. Configure provider keys or wait for the next retry window.',
+    return res.json({
+      response: [],
+      count: 0,
+      sources: [],
+      source: 'empty',
+      message: 'No live matches currently available from configured providers.',
       providersTried: tried,
     });
   }
@@ -661,11 +664,9 @@ app.get('/fixtures/date/:date', async (req, res) => {
 
     // 4. Fallback: API-Football
     if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({
-        error: 'provider_unavailable',
-        message: 'No configured provider returned fixtures for this date.',
-        providers: { espn: 'no fixtures returned or feed unavailable', theSportsDb: 'no fixtures returned', apiFootball: 'not_configured' },
-      });
+      const emptyRes = { response: [], count: 0, source: 'empty', message: 'No configured provider returned fixtures for this date.' };
+      setCache(cacheKey, [], TTL.FIXTURES);
+      return res.json(emptyRes);
     }
     const fb = await apiFootballClient.get('/fixtures', { params: { date } });
     const data = fb.data?.response ?? [];
