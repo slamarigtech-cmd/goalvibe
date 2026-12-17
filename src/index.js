@@ -30,6 +30,7 @@ try {
 }
 const predictionService = require('./predictionService');
 const { installRateLimitFailover } = require('./providerFailover');
+const sharedCache = require('./sharedCache');
 const { normalizeScoreboardEvent, filterSportsEvents } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 
@@ -343,7 +344,19 @@ app.get('/health', (req, res) => {
 
 app.get('/providers/status', (req, res) => {
   res.json({
-    providerPriority: ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26 (World Cup only)', 'api-football'],
+    providerPriority: ['sportscore.com', 'espn', 'sportapi.ai', 'api-football', 'highlightly', 'allsportsapi', 'worldcup26 (World Cup only)'],
+    providerCategories: {
+      live_scores: ['sportscore.com', 'espn', 'sportapi.ai', 'api-football', 'highlightly', 'allsportsapi'],
+      fixtures: ['espn', 'sportapi.ai', 'api-football', 'highlightly', 'allsportsapi', 'football-data.org', 'thesportsdb'],
+      standings: ['football-data.org', 'thesportsdb', 'api-football'],
+      match_details: ['espn', 'api-football'],
+      lineups: ['espn', 'api-football'],
+      events: ['espn', 'api-football'],
+      statistics: ['espn', 'api-football'],
+      world_cup_2026: ['worldcup26', 'espn', 'api-football'],
+      team_profiles: ['thesportsdb', 'football-data.org', 'api-football'],
+    },
+    cache: { sharedRedisConfigured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), fallback: 'process-memory', staleIfError: true },
     providers: {
       apiFootball: {
         configured: Boolean(API_FOOTBALL_KEY),
@@ -442,48 +455,71 @@ function normalizeSimpleFixture(event, provider) {
 }
 
 app.get('/fixtures/live', async (req, res) => {
-  const cacheKey = 'live_fixtures';
+  const cacheKey = 'goalvibe:live:football:v2';
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
+  if (cached?.response?.length) {
+    return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
+  }
 
   const today = new Date().toISOString().slice(0, 10);
-  const providers = await Promise.allSettled([
-    sportScoreService.getFootballMatches(50).then((items) => items.filter((m) => m.isLive).map((m) => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean)),
-    footballProviderAdapters.getHighlightlyFixtures(today),
-    footballProviderAdapters.getAllSportsLive(),
-    espnService.getLiveFixtures(),
-    process.env.SPORTAPI_KEY ? sportApiService.getSportLiveEvents('football').then((items) => items.map((m) => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean)) : Promise.resolve([]),
-    footballProviderAdapters.getWorldCup26Fixtures(),
-    API_FOOTBALL_KEY ? apiFootballClient.get('/fixtures', { params: { live: 'all' } }).then((r) => r.data?.response || []) : Promise.resolve([]),
-  ]);
-  const names = ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26', 'api-football'];
-  const arrays = providers.map((result, index) => {
-    if (result.status === 'fulfilled') return result.value || [];
-    const status = result.reason?.response?.status;
-    if (status !== 400 && status !== 404 && status !== 401 && status !== 403) {
-      console.warn(`[fixtures/live] ${names[index]} unavailable: ${result.reason?.message || 'unknown error'}`);
+  const candidates = [
+    { name: 'sportscore.com', fetch: async () => (await sportScoreService.getFootballMatches(50)).filter((m) => m.isLive).map((m) => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean) },
+    { name: 'espn', fetch: () => espnService.getLiveFixtures() },
+    { name: 'sportapi.ai', enabled: Boolean(process.env.SPORTAPI_KEY), fetch: async () => (await sportApiService.getSportLiveEvents('football')).map((m) => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean) },
+    { name: 'api-football', enabled: Boolean(API_FOOTBALL_KEY), fetch: async () => (await apiFootballClient.get('/fixtures', { params: { live: 'all' } })).data?.response || [] },
+    { name: 'highlightly', enabled: Boolean(process.env.HIGHLIGHTLY_API_KEY), fetch: async () => (await footballProviderAdapters.getHighlightlyFixtures(today)).filter((m) => m.isLive) },
+    { name: 'allsportsapi', enabled: Boolean(process.env.ALLSPORTS_API_KEY), fetch: () => footballProviderAdapters.getAllSportsLive() },
+  ];
+
+  const results = [];
+  const tried = [];
+  for (const provider of candidates) {
+    if (provider.enabled === false) continue;
+    tried.push(provider.name);
+    try {
+      const items = await provider.fetch();
+      if (Array.isArray(items) && items.length) {
+        results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
+        // Keep the selected provider first; compatible backups enrich missing fields.
+        // Stop after the first usable feed to protect free API quotas.
+        break;
+      }
+    } catch (error) {
+      const status = error.response?.status;
+      if (![400, 401, 403, 404, 429].includes(status)) {
+        console.warn(`[fixtures/live] ${provider.name} failed; switching provider:`, error.message);
+      }
     }
-    return [];
-  });
-  const merged = mergeSportsEvents(arrays);
+  }
+
+  if (!results.length) {
+    const stale = await sharedCache.getStale(cacheKey);
+    if (stale?.response?.length) {
+      return res.json({ response: stale.response, count: stale.response.length, sources: stale.sources || ['stale-cache'], source: 'stale-cache', stale: true });
+    }
+    return res.status(503).json({
+      error: 'provider_unavailable',
+      message: 'No compatible live-score provider returned data. Configure provider keys or wait for the next retry window.',
+      providersTried: tried,
+    });
+  }
+
+  const merged = mergeSportsEvents(results);
   for (const fixture of merged) {
     if (fixture.fixture?.id) MATCH_LOOKUP.set(Number(fixture.fixture.id), fixture);
   }
-  const sources = names.filter((name, index) => arrays[index].length > 0);
-  if (!merged.length) {
-    return res.status(503).json({
-      error: 'provider_unavailable',
-      message: 'No configured provider returned live football fixtures.',
-      providers: Object.fromEntries(names.map((name, index) => [name, providers[index].status === 'fulfilled' ? 'no_live_fixtures' : (providers[index].reason?.response?.status || providers[index].reason?.code || 'unavailable')])),
-    });
-  }
-  setCache(cacheKey, { response: merged, sources }, TTL.LIVE);
+  const sources = [...new Set(merged.flatMap((fixture) => fixture.sources || [fixture.source]).filter(Boolean))];
+  const payload = { response: merged, sources, refreshedAt: new Date().toISOString() };
+  setCache(cacheKey, payload, 15);
+  await sharedCache.set(cacheKey, payload, 15, 300);
   return res.json({
     response: merged,
     count: merged.length,
     sources,
-    providerPriority: ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26', 'api-football'],
-    mergePolicy: 'primary-provider-values-preserved; backups-fill-missing-fields',
+    source: 'live-provider',
+    providerPriority: ['sportscore.com', 'espn', 'sportapi.ai', 'api-football', 'highlightly', 'allsportsapi'],
+    failover: { enabled: true, providersTried: tried, selected: sources[0] || null },
+    cache: { ttlSeconds: 15, staleFallbackSeconds: 300 },
   });
 });
 
