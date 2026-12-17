@@ -53,6 +53,7 @@ function toFixture(input, source) {
   return {
     fixture: { id, date: new Date(date).toISOString(), timestamp: Math.floor(Date.parse(date) / 1000), timezone: 'UTC', referee: input.referee || '', status: { short, long: input.status || (flags.live ? 'In Play' : flags.finished ? 'Match Finished' : 'Not Started'), elapsed } },
     league: { id: asNumber(input.leagueId) || 0, name: input.league || '', country: input.country || '', logo: input.leagueLogo || '', flag: '', season: new Date(date).getUTCFullYear(), round: input.round || '' },
+    name: `${homeName} vs ${awayName}`,
     teams: {
       home: { id: asNumber(input.homeId) || 0, name: homeName, logo: input.homeLogo || '', winner: flags.finished && homeScore !== null && awayScore !== null ? homeScore > awayScore : null },
       away: { id: asNumber(input.awayId) || 0, name: awayName, logo: input.awayLogo || '', winner: flags.finished && homeScore !== null && awayScore !== null ? awayScore > homeScore : null },
@@ -60,6 +61,8 @@ function toFixture(input, source) {
     goals: { home: homeScore, away: awayScore },
     score: { halftime: { home: null, away: null }, fulltime: { home: flags.finished ? homeScore : null, away: flags.finished ? awayScore : null } },
     isLive: flags.live,
+    isFinished: flags.finished,
+    isUpcoming: flags.upcoming,
     source,
     sources: [source],
     providerIds: { [source]: String(id) },
