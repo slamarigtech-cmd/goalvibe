@@ -135,9 +135,9 @@ async function getWorldCup26Fixtures() {
 }
 function getStatus() {
   return {
-    highlightly: { configured: Boolean(HIGHLIGHTLY_KEY), baseUrl: HIGHLIGHTLY_BASE_URL, scope: 'football fixtures and match data' },
-    allSportsApi: { configured: Boolean(ALLSPORTS_KEY), baseUrl: 'https://apiv2.allsportsapi.com/football/', scope: 'football livescores and fixtures' },
-    worldCup26: { configured: Boolean(WORLD_CUP_TOKEN), scope: 'World Cup 2026 only; requires account JWT' },
+    highlightly: { configured: Boolean(HIGHLIGHTLY_KEY), role: 'football_backup', baseUrl: HIGHLIGHTLY_BASE_URL, scope: 'football fixtures and match data' },
+    allSportsApi: { configured: Boolean(ALLSPORTS_KEY), role: 'football_backup', baseUrl: 'https://apiv2.allsportsapi.com/football/', scope: 'football livescores and fixtures' },
+    worldCup26: { configured: Boolean(WORLD_CUP_TOKEN), role: 'tournament_only', scope: 'World Cup 2026 only; requires account JWT' },
     freeFootballApi: { configured: false, available: false, reason: 'Public site currently advertises a waiting list; no public API credentials or endpoint documentation are available.' },
   };
 }
