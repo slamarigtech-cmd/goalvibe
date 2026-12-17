@@ -8,6 +8,18 @@ services:
     envVars:
       - key: FOOTBALL_DATA_API_KEY
         sync: false
+      - key: ENABLE_FOOTBALL_DATA_PRELOAD
+        value: "false"
+      - key: HIGHLIGHTLY_API_KEY
+        sync: false
+      - key: HIGHLIGHTLY_BASE_URL
+        value: https://soccer.highlightly.net
+      - key: ALLSPORTS_API_KEY
+        sync: false
+      - key: WORLDCUP26_TOKEN
+        sync: false
+      - key: WORLDCUP26_BASE_URL
+        value: https://worldcup26.ir
       - key: API_FOOTBALL_KEY
         sync: false
       - key: GROQ_API_KEY
