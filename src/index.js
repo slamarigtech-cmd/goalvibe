@@ -6,6 +6,8 @@ const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
 const sportApiService = require('./sportApiService');
+const footballProviderAdapters = require('./footballProviderAdapters');
+const { mergeSportsEvents } = require('./providerMerge');
 // Keep the API bootable if a deployment omits the optional SportScore module.
 // The tracked module is expected in src/sportScoreService.js; this guard prevents
 // one missing provider file from taking down every backend endpoint.
@@ -350,6 +352,7 @@ app.get('/providers/status', (req, res) => {
       espn: { configured: true, role: 'secondary_fallback' },
       theSportsDb: { configured: true },
       sportApi: { configured: Boolean(process.env.SPORTAPI_KEY), role: 'tertiary_fallback', baseUrl: sportApiService.SPORTAPI_BASE_URL },
+      ...footballProviderAdapters.getStatus(),
       sportScore: { configured: !sportScoreModuleError, available: !sportScoreModuleError, error: sportScoreModuleError, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
@@ -388,6 +391,10 @@ async function loadLeagueFixtures(code) {
 }
 
 async function preloadAllFixtures() {
+  if (process.env.ENABLE_FOOTBALL_DATA_PRELOAD !== 'true') {
+    console.log('[preload] Disabled by default. Set ENABLE_FOOTBALL_DATA_PRELOAD=true to enable optional Football-Data.org season preload.');
+    return;
+  }
   if (!FOOTBALL_DATA_KEY) {
     console.log('[preload] Skipped: FOOTBALL_DATA_API_KEY is not configured; other live-score providers remain available.');
     return;
@@ -395,7 +402,7 @@ async function preloadAllFixtures() {
 
   // Only preload competitions used by the app's supported league map.
   // Avoid unsupported aliases such as ELC, which can return HTTP 400.
-  const codes = ['PL', 'PD', 'SA', 'BL1', 'FL1', 'CL'];
+  const codes = String(process.env.FOOTBALL_DATA_PRELOAD_COMPETITIONS || 'PL').split(',').map((code) => code.trim().toUpperCase()).filter((code) => /^[A-Z0-9]{2,8}$/.test(code));
   const all = [];
   for (const code of codes) {
     const list = await loadLeagueFixtures(code);
@@ -411,69 +418,72 @@ async function preloadAllFixtures() {
 // GET /fixtures/live
 // Source: Open World Live Feed (Real-Time) → Football-Data.org → API-Football
 // ─────────────────────────────────────────────────────────────────────────────
+function normalizeSimpleFixture(event, provider) {
+  const home = event.homeName || '';
+  const away = event.awayName || '';
+  const date = event.date || '';
+  if (!home || !away || !date || !Number.isFinite(Date.parse(date))) return null;
+  const status = String(event.statusShort || (event.isLive ? 'LIVE' : event.isFinished ? 'FT' : 'NS'));
+  const homeScore = event.homeScore == null ? null : Number(event.homeScore);
+  const awayScore = event.awayScore == null ? null : Number(event.awayScore);
+  const id = event.providerFixtureId || event.id || `${home}-${away}-${date}`;
+  return {
+    fixture: { id, date: new Date(date).toISOString(), timestamp: Math.floor(Date.parse(date) / 1000), timezone: 'UTC', referee: '', status: { short: event.isFinished ? 'FT' : event.isLive ? 'LIVE' : 'NS', long: status, elapsed: null } },
+    league: { id: 0, name: event.league || '', country: '', logo: '', flag: '', season: new Date(date).getUTCFullYear(), round: '' },
+    teams: { home: { id: 0, name: home, logo: event.homeLogo || '', winner: null }, away: { id: 0, name: away, logo: event.awayLogo || '', winner: null } },
+    goals: { home: Number.isFinite(homeScore) ? homeScore : null, away: Number.isFinite(awayScore) ? awayScore : null },
+    score: { halftime: { home: null, away: null }, fulltime: { home: event.isFinished && Number.isFinite(homeScore) ? homeScore : null, away: event.isFinished && Number.isFinite(awayScore) ? awayScore : null } },
+    isLive: Boolean(event.isLive),
+    source: provider,
+    sources: [provider],
+    providerIds: { [provider]: String(id) },
+  };
+}
+
 app.get('/fixtures/live', async (req, res) => {
   const cacheKey = 'live_fixtures';
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached.response || cached, sources: cached.sources || ['cache'], source: 'cache' });
 
-  try {
-    // 1. Try Open World Live Feed (Instant real-time scores, minutes, goals)
-    try {
-      const espnLive = await espnService.getLiveFixtures();
-      if (espnLive && espnLive.length > 0) {
-        for (const f of espnLive) {
-          MATCH_LOOKUP.set(Number(f.fixture.id), f);
-        }
-        setCache(cacheKey, espnLive, TTL.LIVE); // Ultra-fast 3s refresh for real-time scores
-        return res.json({ response: espnLive, source: 'open-live-feed', count: espnLive.length });
-      }
-    } catch (e) {
-      console.warn('[live] ESPN live check error:', e.message);
+  const today = new Date().toISOString().slice(0, 10);
+  const providers = await Promise.allSettled([
+    sportScoreService.getFootballMatches(50).then((items) => items.filter((m) => m.isLive).map((m) => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean)),
+    footballProviderAdapters.getHighlightlyFixtures(today),
+    footballProviderAdapters.getAllSportsLive(),
+    espnService.getLiveFixtures(),
+    process.env.SPORTAPI_KEY ? sportApiService.getSportLiveEvents('football').then((items) => items.map((m) => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean)) : Promise.resolve([]),
+    footballProviderAdapters.getWorldCup26Fixtures(),
+    API_FOOTBALL_KEY ? apiFootballClient.get('/fixtures', { params: { live: 'all' } }).then((r) => r.data?.response || []) : Promise.resolve([]),
+  ]);
+  const names = ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26', 'api-football'];
+  const arrays = providers.map((result, index) => {
+    if (result.status === 'fulfilled') return result.value || [];
+    const status = result.reason?.response?.status;
+    if (status !== 400 && status !== 404 && status !== 401 && status !== 403) {
+      console.warn(`[fixtures/live] ${names[index]} unavailable: ${result.reason?.message || 'unknown error'}`);
     }
-
-    // 2. Try Football-Data.org today matches
-    const r = FOOTBALL_DATA_KEY
-      ? await footballDataClient.get('/matches').catch((e) => {
-          console.warn('[live] Football-Data.org failed:', e.message);
-          return null;
-        })
-      : null;
-    if (r?.data?.matches) {
-      const live = r.data.matches
-        .filter(m => ['IN_PLAY', 'PAUSED', 'HALF_TIME'].includes(m.status))
-        .map(normalizeFDFixture);
-      if (live.length > 0) {
-        for (const f of live) {
-          MATCH_LOOKUP.set(Number(f.fixture.id), f);
-        }
-        setCache(cacheKey, live, TTL.LIVE);
-        return res.json({ response: live, source: 'football-data.org' });
-      }
-    }
-
-    // 3. Fallback: API-Football live
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({
-        error: 'provider_unavailable',
-        message: 'No configured provider returned live fixtures.',
-        providers: {
-          espn: 'no live fixtures returned or feed unavailable',
-          footballData: FOOTBALL_DATA_KEY ? 'no live fixtures returned' : 'not_configured',
-          apiFootball: 'not_configured',
-        },
-      });
-    }
-    const fb = await apiFootballClient.get('/fixtures', { params: { live: 'all' } });
-    const data = fb.data?.response ?? [];
-    for (const f of data) {
-      if (f.fixture?.id) MATCH_LOOKUP.set(Number(f.fixture.id), f);
-    }
-    setCache(cacheKey, data, TTL.LIVE);
-    return res.json({ response: data, source: 'api-football-fallback' });
-  } catch (err) {
-    console.error('[live] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn', 'football-data.org']);
+    return [];
+  });
+  const merged = mergeSportsEvents(arrays);
+  for (const fixture of merged) {
+    if (fixture.fixture?.id) MATCH_LOOKUP.set(Number(fixture.fixture.id), fixture);
   }
+  const sources = names.filter((name, index) => arrays[index].length > 0);
+  if (!merged.length) {
+    return res.status(503).json({
+      error: 'provider_unavailable',
+      message: 'No configured provider returned live football fixtures.',
+      providers: Object.fromEntries(names.map((name, index) => [name, providers[index].status === 'fulfilled' ? 'no_live_fixtures' : (providers[index].reason?.response?.status || providers[index].reason?.code || 'unavailable')])),
+    });
+  }
+  setCache(cacheKey, { response: merged, sources }, TTL.LIVE);
+  return res.json({
+    response: merged,
+    count: merged.length,
+    sources,
+    providerPriority: ['sportscore.com', 'highlightly', 'allsportsapi', 'espn', 'sportapi.ai', 'worldcup26', 'api-football'],
+    mergePolicy: 'primary-provider-values-preserved; backups-fill-missing-fields',
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
