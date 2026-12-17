@@ -8,6 +8,30 @@ const staleMemory = new Map();
 const inFlight = new Map();
 const redisConfigured = isConfigured();
 
+async function getHealth() {
+  if (!redisConfigured || !redis) {
+    return { configured: false, redisReachable: false, redisStatus: 'not_configured', memoryKeys: memory.size };
+  }
+  try {
+    const result = await redis.ping();
+    const reachable = String(result).toUpperCase() === 'PONG';
+    return {
+      configured: true,
+      redisReachable: reachable,
+      redisStatus: reachable ? 'connected' : 'unexpected_ping_response',
+      memoryKeys: memory.size,
+    };
+  } catch (error) {
+    console.warn('[cache] Redis health check failed:', error.message);
+    return {
+      configured: true,
+      redisReachable: false,
+      redisStatus: 'unreachable',
+      memoryKeys: memory.size,
+    };
+  }
+}
+
 function validKey(key) { return /^[a-zA-Z0-9:_-]{1,180}$/.test(key); }
 function decodeCached(raw) {
   if (raw == null) return null;
@@ -78,4 +102,4 @@ async function singleFlight(key, loader) {
   inFlight.set(key, promise);
   return promise;
 }
-module.exports = { get, set, getStale, singleFlight, isSharedConfigured: () => redisConfigured };
+module.exports = { get, set, getStale, singleFlight, getHealth, isSharedConfigured: () => redisConfigured };
