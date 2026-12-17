@@ -69,7 +69,9 @@ function normalizeHighlightly(m) {
   const state = m.state || {};
   const home = m.homeTeam || m.home || {};
   const away = m.awayTeam || m.away || {};
-  const score = state.score || m.score || {};\n  const currentScore = String(score.current || m.currentScore || '');\n  const scoreParts = currentScore.match(/^(\\d+)\\s*[-:]\\s*(\\d+)$/);
+  const score = state.score || m.score || {};
+  const currentScore = String(score.current || m.currentScore || '');
+  const scoreParts = currentScore.match(/^(\d+)\s*[-:]\s*(\d+)$/);
   return toFixture({
     id: m.id,
     date: m.date || m.startDate || m.kickoff,
