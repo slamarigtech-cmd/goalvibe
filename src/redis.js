@@ -2,13 +2,12 @@
 
 const { Redis } = require('@upstash/redis');
 
-// Render environment values can accidentally contain surrounding quotes or whitespace.
-// Normalize formatting, but never attempt to repair or log an invalid credential.
+// Normalize accidental surrounding quotes and whitespace in Render env values.
 function cleanEnv(value) {
-  return String(value || '').trim().replace(/^(['"])(.*)\\1$/s, '$2');
+  return String(value || '').trim().replace(/^["']|["']$/g, '');
 }
 
-const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL).replace(/\\/$/, '');
+const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL).replace(/\/$/, '');
 const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
 const configured = Boolean(url && token);
 
