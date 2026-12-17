@@ -49,19 +49,19 @@ const cache = new NodeCache({ stdTTL: 30, checkperiod: 10 });
 const PROVIDER_COOLDOWNS = new Map();
 
 const TTL = {
-  LIVE: 3,              // 3 seconds (instant live scores)
-  FIXTURES: 3600 * 6,       // 6 hours
-  STANDINGS: 3600 * 6,       // 6 hours (was 24h — now shorter to pick up live updates)
-  LINEUPS: 3600 * 24,      // 24 hours
-  STATS: 5,              // 5 seconds (instant live match stats)
-  EVENTS: 4,              // 4 seconds (instant live match timeline/goals)
-  H2H: 3600 * 24 * 7,  // 7 days
-  TEAM: 3600 * 24,      // 24 hours
-  SQUAD: 3600 * 24 * 7,  // 7 days
-  TEAM_FIX: 3600 * 6,       // 6 hours
-  NEWS: 60 * 30,        // 30 minutes
-  HIGHLIGHTS: 3600 * 6,       // 6 hours
-  PREDICTIONS: 3600 * 6,       // 6 hours
+  LIVE: 15,                 // 15 seconds: fast refresh without excessive provider calls
+  FIXTURES: 300,             // 5 minutes
+  STANDINGS: 1800,           // 30 minutes
+  LINEUPS: 300,              // 5 minutes; refresh near kickoff
+  STATS: 60,                 // 60 seconds
+  EVENTS: 15,                // 15 seconds for goals and match timeline
+  H2H: 3600 * 24 * 7,        // 7 days
+  TEAM: 3600 * 24,           // 24 hours
+  SQUAD: 3600 * 24 * 7,      // 7 days
+  TEAM_FIX: 300,              // 5 minutes
+  NEWS: 300,                 // 5 minutes
+  HIGHLIGHTS: 3600 * 6,      // 6 hours
+  PREDICTIONS: 3600 * 6,     // 6 hours; non-live predictions only
 };
 
 // ─── Axios clients ────────────────────────────────────────────────────────────
@@ -103,12 +103,15 @@ app.use(async (req, res, next) => {
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
   const cacheKey = `goalvibe:http:${keyHash}`;
   const path = req.path.toLowerCase();
-  const ttl = path.includes('/live') ? 10
-    : path.includes('/standings') ? 900
-    : path.includes('/lineups') || path.includes('/statistics') || path.includes('/events') ? 15
-    : path.startsWith('/teams/') || path.includes('/players/') ? 21600
-    : path.includes('/fixtures/') || path.includes('/fixtures') ? 60
-    : path.includes('/news') || path.includes('/highlights') ? 600
+  const ttl = path.includes('/live') ? 15
+    : path.includes('/standings') ? 1800
+    : path.includes('/events') ? 15
+    : path.includes('/statistics') ? 60
+    : path.includes('/lineups') ? 300
+    : path.startsWith('/teams/') || path.includes('/players/') ? 86400
+    : path.includes('/fixtures/') || path.includes('/fixtures') ? 300
+    : path.includes('/news') ? 300
+    : path.includes('/highlights') ? 21600
     : 60;
   try {
     const cachedResponse = await sharedCache.get(cacheKey);
