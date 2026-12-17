@@ -1,57 +1,42 @@
 'use strict';
 
-function normalizeScoreboardEvent(event, feed) {
-  const competition = event?.competitions?.[0] || {};
-  const competitors = competition.competitors || [];
-  const home = competitors.find((item) => item.homeAway === 'home') || competitors[0] || {};
-  const away = competitors.find((item) => item.homeAway === 'away') || competitors[1] || {};
-  const homeName = home.team?.displayName || home.team?.name || home.athlete?.displayName || '';
-  const awayName = away.team?.displayName || away.team?.name || away.athlete?.displayName || '';
-  const id = event?.id;
-  const date = event?.date || competition.date || null;
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeSportsEventContract } = require('../src/sportsFeed');
+const { normalizeHighlightly } = require('../src/footballProviderAdapters');
 
-  // Do not publish ESPN placeholder participants as real fixtures.
-  if (!id || !homeName.trim() || !awayName.trim() || !date || !Number.isFinite(Date.parse(date))) {
-    return null;
-  }
-
-  const status = competition.status?.type || event.status?.type || {};
-  const state = String(status.state || '').toLowerCase();
-  const isLive = state === 'in';
-  const isFinished = status.completed === true || state === 'post';
-  const isUpcoming = state === 'pre' || state === 'scheduled';
-
-  return {
-    id: String(id),
-    sport: feed.sport,
-    league: feed.league,
-    name: event.shortName || event.name || `${homeName} vs ${awayName}`,
-    date,
-    statusShort: status.shortDetail || status.detail || status.description || state.toUpperCase() || 'UNKNOWN',
-    statusState: state,
-    isLive,
-    isFinished,
-    isUpcoming,
-    homeName,
-    homeLogo: home.team?.logo || home.athlete?.headshot?.href || '',
-    homeScore: home.score == null ? null : String(home.score),
-    awayName,
-    awayLogo: away.team?.logo || away.athlete?.headshot?.href || '',
-    awayScore: away.score == null ? null : String(away.score),
-    source: 'espn',
-  };
-}
-
-function filterSportsEvents(events, mode, date) {
-  return events.filter((event) => {
-    if (date && String(event.date || '').slice(0, 10) !== date) return false;
-    if (mode === 'live') return event.isLive === true;
-    if (mode === 'upcoming') return event.isUpcoming === true;
-    if (mode === 'results') return event.isFinished === true;
-    return false;
+test('normalizes missing name and status flags in the sports feed contract', () => {
+  const event = normalizeSportsEventContract({
+    sport: 'Football',
+    league: 'Taça de Portugal',
+    homeName: 'Benfica',
+    awayName: 'Tondela',
+    statusShort: 'NS',
+    isLive: null,
+    isFinished: null,
+    isUpcoming: null,
+    name: null,
   });
-}
 
-const { mergeSportsEvents } = require('./providerMerge');
+  assert.equal(event.league, 'Taça de Portugal');
+  assert.equal(event.name, 'Benfica vs Tondela');
+  assert.equal(event.isLive, false);
+  assert.equal(event.isFinished, false);
+  assert.equal(event.isUpcoming, true);
+});
 
-module.exports = { normalizeScoreboardEvent, filterSportsEvents, mergeSportsEvents };
+test('football provider adapter exposes complete sports-event contract', () => {
+  const event = normalizeHighlightly({
+    id: 1,
+    date: '2026-12-17T21:00:00Z',
+    status: 'Not started',
+    homeTeam: { name: 'Benfica' },
+    awayTeam: { name: 'Tondela' },
+    league: { name: 'Taça de Portugal' },
+  });
+
+  assert.equal(event.name, 'Benfica vs Tondela');
+  assert.equal(event.isLive, false);
+  assert.equal(event.isFinished, false);
+  assert.equal(event.isUpcoming, true);
+});
