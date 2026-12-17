@@ -10,6 +10,11 @@ const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 
 function validKey(key) { return /^[a-zA-Z0-9:_-]{1,180}$/.test(key); }
+function decodeCached(raw) {
+  if (raw == null) return null;
+  if (typeof raw !== 'string') return raw;
+  try { return JSON.parse(raw); } catch { return raw; }
+}
 async function redisCommand(parts) {
   if (!redis || !redisUrl || !redisToken) return null;
   const [command, ...args] = parts;
@@ -29,7 +34,7 @@ async function get(key) {
   try {
     const raw = await redisCommand(['GET', key]);
     if (!raw) return null;
-    const value = JSON.parse(raw);
+    const value = decodeCached(raw);
     memory.set(key, { value, expiresAt: Date.now() + 10000 });
     return value;
   } catch (error) {
@@ -58,7 +63,7 @@ async function getStale(key) {
   if (redisUrl && redisToken) {
     try {
       const raw = await redisCommand(['GET', `${key}:stale`]);
-      if (raw) return JSON.parse(raw);
+      if (raw) return decodeCached(raw);
     } catch (error) {
       console.warn('[cache] Redis stale read failed:', error.message);
     }
