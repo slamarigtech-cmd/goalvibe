@@ -57,12 +57,13 @@ function normalizeSportsEventContract(event) {
   const homeName = event.homeName || event.teams?.home?.name || '';
   const awayName = event.awayName || event.teams?.away?.name || '';
   const status = String(event.statusShort || event.statusState || '').toLowerCase();
-  const isLive =
-    event.isLive === true ||
-    /(^|\\s)(live|1h|2h|ht|et|pen)(\\s|$)/.test(status);
   const isFinished =
     event.isFinished === true ||
-    /(^|\\s)(ft|aet|pens|finished|completed|full time)(\\s|$)/.test(status);
+    /(^|\s)(ft|aet|pens|finished|completed|full time)(\s|$)/.test(status);
+  const isLive =
+    !isFinished &&
+    (event.isLive === true ||
+      /(^|\s)(live|1h|2h|ht|et|pen)(\s|$)/.test(status));
   const unavailable = ['postponed', 'cancelled', 'canceled', 'abandoned', 'suspended'].includes(status);
   const isUpcoming =
     event.isUpcoming === true ||
