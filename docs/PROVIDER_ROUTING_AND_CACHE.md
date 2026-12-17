@@ -11,7 +11,7 @@ The live football endpoint uses sequential failover. It tries the first enabled 
 5. Highlightly — enabled when `HIGHLIGHTLY_API_KEY` is set.
 6. AllSportsAPI — enabled when `ALLSPORTS_API_KEY` is set.
 
-WorldCup26 is intentionally not a worldwide fallback. It is only suitable for the 2026 World Cup category and requires its own JWT. FreeFootballAPI remains excluded until it provides a public endpoint and credentials.
+WorldCup26 is intentionally not in automatic routing yet: it is tournament-specific, requires its own JWT, and its endpoint/response mapping still needs validation against a real account response. Do not treat it as a working fallback until that test passes. FreeFootballAPI remains excluded until it provides a public endpoint and credentials.
 
 The `/providers/status` endpoint exposes provider configuration, category compatibility, and active cooldowns. Categories are capability hints: a provider is not called for a category unless the backend has an implemented adapter for that endpoint.
 
@@ -58,6 +58,6 @@ Configure only the providers you have valid credentials for:
 - `ALLSPORTS_API_KEY`
 - `SPORTAPI_KEY`
 - `API_FOOTBALL_KEY`
-- `WORLDCUP26_TOKEN` (World Cup 2026 only)
+- `WORLDCUP26_TOKEN` (reserved for a future validated World Cup 2026 adapter; not used in automatic routing yet)
 
 Never put provider keys in the Flutter app. Keep them in Render environment secrets.
