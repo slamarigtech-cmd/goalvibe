@@ -2,12 +2,11 @@
 
 // Shared Redis REST cache (Upstash-compatible) with process-memory fallback.
 // Cache keys contain only public football data; provider credentials are never stored.
-const { redis } = require('./redis');
+const { redis, isConfigured } = require('./redis');
 const memory = new Map();
 const staleMemory = new Map();
 const inFlight = new Map();
-const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
-const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const redisConfigured = isConfigured();
 
 function validKey(key) { return /^[a-zA-Z0-9:_-]{1,180}$/.test(key); }
 function decodeCached(raw) {
@@ -16,7 +15,7 @@ function decodeCached(raw) {
   try { return JSON.parse(raw); } catch { return raw; }
 }
 async function redisCommand(parts) {
-  if (!redis || !redisUrl || !redisToken) return null;
+  if (!redis || !redisConfigured) return null;
   const [command, ...args] = parts;
   if (command === 'GET') return redis.get(args[0]);
   if (command === 'SET') {
@@ -30,7 +29,7 @@ async function get(key) {
   const local = memory.get(key);
   if (local && local.expiresAt > Date.now()) return local.value;
   if (local) memory.delete(key);
-  if (!validKey(key) || !redisUrl || !redisToken) return null;
+  if (!validKey(key) || !redisConfigured) return null;
   try {
     const raw = await redisCommand(['GET', key]);
     if (!raw) return null;
@@ -46,7 +45,7 @@ async function set(key, value, ttlSeconds = 30, staleSeconds = 0) {
   const serialized = JSON.stringify(value);
   memory.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
   if (staleSeconds > 0) staleMemory.set(key, { value, expiresAt: Date.now() + staleSeconds * 1000 });
-  if (!validKey(key) || !redisUrl || !redisToken) return false;
+  if (!validKey(key) || !redisConfigured) return false;
   try {
     await redisCommand(['SET', key, serialized, 'EX', String(Math.max(1, ttlSeconds))]);
     if (staleSeconds > 0) {
@@ -60,7 +59,7 @@ async function set(key, value, ttlSeconds = 30, staleSeconds = 0) {
 }
 async function getStale(key) {
   if (!validKey(key)) return null;
-  if (redisUrl && redisToken) {
+  if (redisConfigured) {
     try {
       const raw = await redisCommand(['GET', `${key}:stale`]);
       if (raw) return decodeCached(raw);
@@ -79,4 +78,4 @@ async function singleFlight(key, loader) {
   inFlight.set(key, promise);
   return promise;
 }
-module.exports = { get, set, getStale, singleFlight, isSharedConfigured: () => Boolean(redisUrl && redisToken) };
+module.exports = { get, set, getStale, singleFlight, isSharedConfigured: () => redisConfigured };
