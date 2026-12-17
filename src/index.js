@@ -46,6 +46,7 @@ const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY;
 
 // ─── Cache ────────────────────────────────────────────────────────────────────
 const cache = new NodeCache({ stdTTL: 30, checkperiod: 10 });
+const PROVIDER_COOLDOWNS = new Map();
 
 const TTL = {
   LIVE: 3,              // 3 seconds (instant live scores)
@@ -402,6 +403,7 @@ app.get('/providers/status', (req, res) => {
       team_profiles: ['thesportsdb', 'football-data.org', 'api-football'],
     },
     cache: { sharedRedisConfigured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), fallback: 'process-memory', staleIfError: true },
+    providerRuntime: Object.fromEntries([...PROVIDER_COOLDOWNS.entries()].map(([name, until]) => [name, { coolingDown: until > Date.now(), retryAt: new Date(until).toISOString() }])),
     providers: {
       apiFootball: {
         configured: Boolean(API_FOOTBALL_KEY),
@@ -521,16 +523,29 @@ app.get('/fixtures/live', async (req, res) => {
     const tried = [];
     for (const provider of candidates) {
       if (provider.enabled === false) continue;
+      const cooldownUntil = PROVIDER_COOLDOWNS.get(provider.name) || 0;
+      if (cooldownUntil > Date.now()) {
+        tried.push(`${provider.name}(cooldown)`);
+        continue;
+      }
       tried.push(provider.name);
       try {
         const items = await provider.fetch();
         if (Array.isArray(items) && items.length) {
+          PROVIDER_COOLDOWNS.delete(provider.name);
           results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
           // Stop at the first compatible feed to conserve free-tier request quotas.
           break;
         }
       } catch (error) {
         const status = error.response?.status;
+        const retryAfter = Number(error.response?.headers?.['retry-after']);
+        const cooldownMs = status === 429
+          ? (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 15 * 60 * 1000)
+          : [401, 403].includes(status) ? 60 * 60 * 1000
+          : [400, 404].includes(status) ? 6 * 60 * 60 * 1000
+          : 30 * 1000;
+        PROVIDER_COOLDOWNS.set(provider.name, Date.now() + cooldownMs);
         if (![400, 401, 403, 404, 429].includes(status)) {
           console.warn(`[fixtures/live] ${provider.name} failed; switching provider:`, error.message);
         }
