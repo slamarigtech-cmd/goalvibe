@@ -2202,7 +2202,12 @@ app.get('/sports/live', async (req, res) => {
           .map((event) => normalizeScoreboardEvent(event, feed))
           .filter(Boolean);
       } catch (error) {
-        console.warn(`[sports/live] ESPN ${feed.path} unavailable: ${error.message}`);
+        const status = error.response?.status;
+        // ESPN returns 400/404 for unsupported league slugs. They are expected
+        // coverage gaps, not service failures; avoid flooding production logs.
+        if (![400, 404].includes(status)) {
+          console.warn(`[sports/live] ESPN ${feed.path} unavailable: ${status || 'network'} ${error.message}`);
+        }
         return [];
       }
     });
@@ -2237,9 +2242,44 @@ app.get('/sports/live', async (req, res) => {
 
     // Provider precedence: SportScore is the primary football feed; ESPN is the first backup; SportAPI.ai is the final configured football fallback.
     // ESPN's non-football feeds are still included so the all-sports screen retains broad coverage.
+    const extraFootballFeeds = [
+      (async () => {
+        try {
+          const events = await footballProviderAdapters.getHighlightlyFixtures(targetDate);
+          return events.map((event) => ({
+            sport: 'Football', league: event.league.name, date: event.fixture.date,
+            homeName: event.teams.home.name, awayName: event.teams.away.name,
+            homeScore: event.goals.home, awayScore: event.goals.away,
+            statusShort: event.fixture.status.short, isLive: event.isLive,
+            isFinished: event.isFinished, isUpcoming: event.isUpcoming,
+            source: 'highlightly', fixture: event.fixture, teams: event.teams,
+          }));
+        } catch (error) {
+          if (![400, 404, 401, 403].includes(error.response?.status)) console.warn('[sports/live] Highlightly unavailable:', error.message);
+          return [];
+        }
+      })(),
+      (async () => {
+        try {
+          const events = await footballProviderAdapters.getAllSportsLive();
+          return events.map((event) => ({
+            sport: 'Football', league: event.league.name, date: event.fixture.date,
+            homeName: event.teams.home.name, awayName: event.teams.away.name,
+            homeScore: event.goals.home, awayScore: event.goals.away,
+            statusShort: event.fixture.status.short, isLive: event.isLive,
+            isFinished: event.isFinished, isUpcoming: event.isUpcoming,
+            source: 'allsportsapi', fixture: event.fixture, teams: event.teams,
+          }));
+        } catch (error) {
+          if (![400, 404, 401, 403].includes(error.response?.status)) console.warn('[sports/live] AllSportsAPI unavailable:', error.message);
+          return [];
+        }
+      })(),
+    ];
     const results = await Promise.all([
       ...providerFeeds.slice(0, 1), // SportScore primary
-      ...feeds,                    // ESPN backup for football + primary for other sports
+      ...feeds,                    // ESPN backup for football + other sports
+      ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
     const all = results.flat();
