@@ -2,7 +2,7 @@
 
 // Shared Redis REST cache (Upstash-compatible) with process-memory fallback.
 // Cache keys contain only public football data; provider credentials are never stored.
-const axios = require('axios');
+const { redis } = require('./redis');
 const memory = new Map();
 const staleMemory = new Map();
 const inFlight = new Map();
@@ -11,12 +11,15 @@ const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 
 function validKey(key) { return /^[a-zA-Z0-9:_-]{1,180}$/.test(key); }
 async function redisCommand(parts) {
-  if (!redisUrl || !redisToken) return null;
-  const response = await axios.post(redisUrl, parts, {
-    headers: { Authorization: `Bearer ${redisToken}`, 'Content-Type': 'application/json' },
-    timeout: 2500,
-  });
-  return response.data?.result ?? null;
+  if (!redis || !redisUrl || !redisToken) return null;
+  const [command, ...args] = parts;
+  if (command === 'GET') return redis.get(args[0]);
+  if (command === 'SET') {
+    const ttlIndex = args.indexOf('EX');
+    const options = ttlIndex >= 0 ? { ex: Number(args[ttlIndex + 1]) } : {};
+    return redis.set(args[0], args[1], options);
+  }
+  throw new Error(`Unsupported Redis command: ${command}`);
 }
 async function get(key) {
   const local = memory.get(key);
