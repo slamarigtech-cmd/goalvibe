@@ -215,6 +215,37 @@ async function getMatchSummary(eventId) {
   }
 }
 
+async function getTeamRoster(teamId) {
+  const id = Number.parseInt(teamId, 10);
+  if (!Number.isFinite(id) || id <= 0) return [];
+
+  for (const league of MAJOR_LEAGUES) {
+    try {
+      const response = await axios.get(
+        `${ESPN_BASE}/${league.code}/teams/${id}/roster`,
+        { timeout: 7000 },
+      );
+      const athletes = response.data?.athletes || [];
+      if (!Array.isArray(athletes) || athletes.length === 0) continue;
+      return athletes.map((athlete) => ({
+        id: Number.parseInt(athlete.id, 10) || 0,
+        name: athlete.displayName || athlete.fullName || '',
+        photo: athlete.headshot?.href || '',
+        position: athlete.position?.name || athlete.position?.abbreviation || '',
+        nationality: athlete.birthPlace?.country || '',
+        birthDate: athlete.dateOfBirth || '',
+        number: athlete.jersey ? String(athlete.jersey) : '',
+        height: athlete.displayHeight || '',
+        weight: athlete.displayWeight || '',
+        description: '',
+      })).filter((player) => player.id > 0 && player.name);
+    } catch (_) {
+      // Try the next major league code; ESPN requires a league-specific roster route.
+    }
+  }
+  return [];
+}
+
 /**
  * Extracts lineups from ESPN match summary into LineupModel format
  */
@@ -448,6 +479,7 @@ module.exports = {
   getLiveFixtures,
   getFixturesByDate,
   getMatchSummary,
+  getTeamRoster,
   extractLineups,
   extractEvents,
   extractStatistics,
