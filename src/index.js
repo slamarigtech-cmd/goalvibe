@@ -524,7 +524,7 @@ function normalizeSimpleFixture(event, provider) {
 
 app.get('/fixtures/live', async (req, res) => {
   const cacheKey = 'goalvibe:live:football:v2';
-  const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
+  const cached = null;
   if (cached?.response?.length) {
     return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
   }
@@ -603,7 +603,7 @@ app.get('/fixtures/live', async (req, res) => {
     count: merged.length,
     sources,
     source: 'live-provider',
-    providerPriority: ['sportscore.com', 'espn', 'sportapi.ai', 'api-football', 'highlightly', 'allsportsapi'],
+    providerPriority: ['sportscore.com', 'sportapi.ai', 'espn',  'api-football', 'highlightly', 'allsportsapi'],
     failover: { enabled: true, providersTried: tried, selected: sources[0] || null },
     cache: { ttlSeconds: 15, staleFallbackSeconds: 300 },
   });
@@ -616,11 +616,26 @@ app.get('/fixtures/live', async (req, res) => {
 app.get('/fixtures/date/:date', async (req, res) => {
   const { date } = req.params;
   const cacheKey = `fixtures_${date}`;
-  const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  const cached = null;
 
   try {
-    // 1. Try Open World Feed for full daily fixture list
+    // 1. Try SportScore (https://sportscore.com) as Main Provider
+    try {
+      const sportScoreMatches = await sportScoreService.getFootballMatches(50);
+      const matched = sportScoreMatches.filter(m => m.date && m.date.slice(0, 10) === date);
+      if (matched.length > 0) {
+        const normalized = matched.map(m => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean);
+        for (const f of normalized) {
+          MATCH_LOOKUP.set(Number(f.fixture.id), f);
+        }
+        setCache(cacheKey, normalized, TTL.FIXTURES);
+        return res.json({ response: normalized, source: 'sportscore.com', count: normalized.length });
+      }
+    } catch (e) {
+      console.warn(`[date] SportScore failed for ${date}:`, e.message);
+    }
+
+    // 2. Auto-select fallback provider: ESPN Open World Feed
     try {
       const espnMatches = await espnService.getFixturesByDate(date);
       if (espnMatches && espnMatches.length > 0) {
@@ -634,7 +649,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       console.warn(`[date] ESPN daily fixtures failed for ${date}:`, e.message);
     }
 
-    // 2. Check in-memory season fixtures
+    // 3. Auto-select fallback provider: Season Cache
     if (ALL_SEASON_FIXTURES.length > 0) {
       const matched = ALL_SEASON_FIXTURES.filter(f => f.fixture?.date?.slice(0, 10) === date);
       if (matched.length > 0) {
@@ -646,7 +661,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       }
     }
 
-    // 3. TheSportsDB eventsday
+    // 4. Auto-select fallback provider: TheSportsDB
     try {
       const tsdbRes = await sportsDbClient.get('/eventsday.php', { params: { d: date, s: 'Soccer' } });
       const events = tsdbRes.data?.events ?? [];
@@ -662,7 +677,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       console.warn(`[date] TSDB eventsday failed for ${date}:`, e.message);
     }
 
-    // 4. Fallback: API-Football
+    // 5. Auto-select fallback provider: API-Football
     if (!API_FOOTBALL_KEY) {
       const emptyRes = { response: [], count: 0, source: 'empty', message: 'No configured provider returned fixtures for this date.' };
       setCache(cacheKey, [], TTL.FIXTURES);
@@ -2308,8 +2323,7 @@ app.get('/sports/live', async (req, res) => {
   }
 
   const cacheKey = `sports_live_${mode}_${date || 'today'}`;
-  const cached = getCached(cacheKey);
-  if (cached) return res.json({ ...cached, source: 'cache' });
+  const cached = null;
 
   try {
     const feeds = MULTI_SPORT_FEEDS.map(async (feed) => {
