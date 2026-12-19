@@ -2952,7 +2952,14 @@ async function handleSportsLive(req, res) {
       (async () => {
         if (!isOn('sportscore')) return [];
         try {
-          const matches = await sportScoreService.getFootballMatches(50);
+          const sportScoreStatus = mode === 'live' ? 'live'
+            : mode === 'upcoming' ? 'upcoming'
+            : mode === 'results' ? 'finished'
+            : undefined;
+          const matches = await sportScoreService.getFootballMatches(50, {
+            date: targetDate,
+            status: sportScoreStatus,
+          });
           return matches.filter((event) => !date || event.date.slice(0, 10) === date);
         } catch (error) {
           console.warn(`[sports/live] SportScore unavailable: ${error.message}`);
