@@ -43,6 +43,8 @@ const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
 const { createProviderDataRouter } = require('./providerDataRouter');
+const { createApiMarketplace } = require('./apiMarketplace');
+const apiMarketplace = createApiMarketplace();
 const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
 const platformRegistry = createPlatformRegistry();
 
@@ -155,7 +157,7 @@ async function requireApiToken(req, res, next) {
     if (!req.apiClientAuthenticated) {
       const supplied = bearerToken(req);
       try { req.auth = authService.authenticate(supplied); }
-      catch (jwtError) { req.auth = await platformRegistry.authenticateApiClient(supplied); if (!req.auth) throw jwtError; }
+      catch (jwtError) { req.auth = await platformRegistry.authenticateApiClient(supplied); if (!req.auth) req.auth = await apiMarketplace.authenticateKey(supplied); if (!req.auth) throw jwtError; }
     }
     if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
       return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
@@ -301,6 +303,8 @@ app.get(['/auth/admin/login', '/admin', '/admin/login', '/public/admin', '/publi
   res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
 });
 
+app.get(['/developer', '/developer.html'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'developer.html')));
+
 app.get(['/app', '/web', '/login', '/register', '/public/user', '/public/user.html'], (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'user.html'));
 });
@@ -431,6 +435,31 @@ app.get('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,
 app.delete('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
  try{const result=await authService.revokeUserSessions(req.params.id);const current=await sharedCache.get('goalvibe:admin:audit:v1');const saved=await sharedCache.set('goalvibe:admin:audit:v1',[{action:'user.sessions_revoked',targetType:'user',targetId:req.params.id,actor:req.auth.email||req.auth.sub,after:result,createdAt:new Date().toISOString()},...(Array.isArray(current)?current:[])].slice(0,2000),31536000,31536000);if(saved===false)return res.status(503).json({error:'AUDIT_WRITE_FAILED',message:'Session revocation audit could not be persisted.'});res.json(result);}catch(e){registryError(res,e);}
 });
+
+app.get('/developer/plans',async(req,res)=>{try{res.json({plans:await apiMarketplace.listPlans()});}catch(e){res.status(503).json({error:e.code||'PLANS_UNAVAILABLE',message:e.message});}});
+app.get('/developer/account',requirePermission('profile.read'),async(req,res)=>{try{const subscription=await apiMarketplace.getSubscription(req.auth.sub);const plan=(await apiMarketplace.listPlans({includeInactive:true})).find(p=>p.id===subscription.planId)||null;res.json({subscription,plan,aiPredictions:Boolean(plan?.aiPredictions),aiPredictionQuota:plan?.aiPredictionQuota||0});}catch(e){res.status(503).json({error:e.code||'ACCOUNT_UNAVAILABLE',message:e.message});}});
+app.get('/developer/api-keys',requirePermission('api_clients.self.read'),async(req,res)=>{try{res.json({keys:await apiMarketplace.listKeys(req.auth.sub)});}catch(e){res.status(503).json({error:e.code||'API_KEYS_UNAVAILABLE',message:e.message});}});
+app.post('/developer/api-keys',requirePermission('api_clients.self.manage'),async(req,res)=>{try{const result=await apiMarketplace.createKey(req.auth.sub,{name:req.body?.name});res.status(201).json(result);}catch(e){const status=e.code==='API_KEY_LIMIT'||e.code==='SUBSCRIPTION_INACTIVE'||e.code==='PLAN_INACTIVE'?403:e.code==='PERSISTENT_STORAGE_REQUIRED'||e.code==='PERSISTENT_STORAGE_FAILED'?503:400;res.status(status).json({error:e.code||'API_KEY_CREATE_FAILED',message:e.message});}});
+app.delete('/developer/api-keys/:id',requirePermission('api_clients.self.manage'),async(req,res)=>{try{res.json(await apiMarketplace.revokeKey(req.auth.sub,req.params.id));}catch(e){res.status(e.code==='API_KEY_NOT_FOUND'?404:503).json({error:e.code||'API_KEY_REVOKE_FAILED',message:e.message});}});
+app.post('/developer/playground',requirePermission('profile.read'),async(req,res)=>{try{
+ const sub=await apiMarketplace.getSubscription(req.auth.sub);if(sub.status!=='active')return res.status(403).json({error:'SUBSCRIPTION_INACTIVE',message:'An active subscription is required.'});
+ const plan=(await apiMarketplace.listPlans()).find(p=>p.id===sub.planId);if(!plan)return res.status(403).json({error:'PLAN_INACTIVE',message:'Your plan is unavailable.'});
+ const sport=String(req.body?.sport||'football').toLowerCase(),resource=String(req.body?.resource||'matches').toLowerCase();
+ if(!plan.sports.includes('*')&&!plan.sports.includes(sport))return res.status(403).json({error:'SPORT_NOT_INCLUDED',message:'This sport is not included in your plan.'});
+ const config=await providerConfig.getConfig(),provider=config.primary;
+ if(!provider||config.providers?.[provider]?.enabled!==true)return res.status(503).json({error:'NO_PROVIDER_SELECTED',message:'No active provider is selected by the administrator.'});
+ const data=await require('./providerDataService').getData(provider,sport,resource,req.body?.params||{});
+ res.json({success:true,provider,sport,resource,providerMode:'single',data:data?.response??data,...(provider==='sportscore'?{attribution:{label:'Powered by SportScore',url:'https://sportscore.com/'}}:{})});
+ }catch(e){const status=e.code==='UNSUPPORTED_CAPABILITY'?422:e.code==='PROVIDER_NOT_CONFIGURED'?503:e.code==='SPORT_NOT_INCLUDED'?403:502;res.status(status).json({error:e.code||'PLAYGROUND_REQUEST_FAILED',message:e.message,providerMode:'single',fallbackAttempted:false});}});
+app.get('/developer/ai-predictions/access',requirePermission('profile.read'),async(req,res)=>{try{const subscription=await apiMarketplace.getSubscription(req.auth.sub),plan=(await apiMarketplace.listPlans()).find(p=>p.id===subscription.planId);res.json({enabled:Boolean(plan?.aiPredictions&&subscription.status==='active'),quota:plan?.aiPredictionQuota||0,planId:subscription.planId,subscriptionStatus:subscription.status,upgradeRequired:!plan?.aiPredictions});}catch(e){res.status(503).json({error:e.code||'AI_ACCESS_UNAVAILABLE',message:e.message});}});
+app.get('/admin/marketplace/plans',requireAdmin,async(req,res)=>{try{res.json({plans:await apiMarketplace.listPlans({includeInactive:true})});}catch(e){res.status(503).json({error:e.code||'PLANS_UNAVAILABLE',message:e.message});}});
+app.post('/admin/marketplace/plans',requireAdmin,async(req,res)=>{try{res.status(201).json({plan:await apiMarketplace.savePlan(req.body||{})});}catch(e){res.status(400).json({error:e.code||'PLAN_SAVE_FAILED',message:e.message});}});
+app.put('/admin/marketplace/plans/:id',requireAdmin,async(req,res)=>{try{res.json({plan:await apiMarketplace.savePlan({...req.body,id:req.params.id})});}catch(e){res.status(400).json({error:e.code||'PLAN_UPDATE_FAILED',message:e.message});}});
+app.delete('/admin/marketplace/plans/:id',requireAdmin,async(req,res)=>{try{res.json(await apiMarketplace.deletePlan(req.params.id));}catch(e){res.status(400).json({error:e.code||'PLAN_DELETE_FAILED',message:e.message});}});
+app.get('/admin/marketplace/subscriptions',requireAdmin,async(req,res)=>{try{res.json({subscriptions:await apiMarketplace.adminListSubscriptions()});}catch(e){res.status(503).json({error:e.code||'SUBSCRIPTIONS_UNAVAILABLE',message:e.message});}});
+app.post('/admin/marketplace/subscriptions',requireAdmin,async(req,res)=>{try{const subscription=await apiMarketplace.assignSubscription({userId:req.body?.userId,planId:req.body?.planId,durationDays:req.body?.durationDays,startsAt:req.body?.startsAt,notes:req.body?.notes},req.auth);res.status(201).json({subscription});}catch(e){res.status(400).json({error:e.code||'SUBSCRIPTION_ASSIGN_FAILED',message:e.message});}});
+app.get('/admin/marketplace/api-keys',requireAdmin,async(req,res)=>{try{res.json({keys:await apiMarketplace.adminListKeys()});}catch(e){res.status(503).json({error:e.code||'API_KEYS_UNAVAILABLE',message:e.message});}});
+
 app.get('/me',requirePermission('profile.read'),async(req,res)=>{
  try{res.json({user:await platformRegistry.selfProfile(req.auth.sub)});}catch(e){registryError(res,e);}
 });
