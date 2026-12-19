@@ -48,7 +48,7 @@ async function getData(provider,sport,resource,params={}) {
     const slug=params.slug, matchId=params.id;
     switch(resource) {
       case 'matches': return sportScore.getMatches(sp,params.limit);
-      case 'match': return sportScore.getMatch(sp,matchId||slug);
+      case 'match': return sportScore.getMatch(sp,matchId||slug,!matchId&&Boolean(slug));
       case 'team': return sportScore.getTeam(sp,slug,params.limit);
       case 'standings': return sportScore.getStandings(sp,slug);
       case 'topscorers': return sportScore.getTopScorers(sp,slug,params.stat,params.limit);
