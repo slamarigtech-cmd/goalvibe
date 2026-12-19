@@ -2895,7 +2895,7 @@ async function handleSportsLive(req, res) {
       ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
-    const manualEvents = await manualSportsEventsStore.list({ date });
+    const manualEvents = await manualSportsEventsStore.list({ date: targetDate });
     // Manual admin corrections are intentionally first so they win deduplication against provider copies.
     const all = [...manualEvents, ...results.flat()].map(normalizeSportsEventContract);
     const scoped = date
