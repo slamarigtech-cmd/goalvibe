@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const crypto=require('crypto');
+const {createAuthService,hashPassword,verifyPassword,verifyTotp}=require('../../src/authService');
+
+test('new password hashes use stronger iterations and old hashes remain verifiable',()=>{
+ const encoded=hashPassword('correct horse battery staple');
+ assert.equal(verifyPassword('correct horse battery staple',encoded),true);
+ assert.equal(verifyPassword('wrong password',encoded),false);
+ const salt=crypto.randomBytes(16).toString('hex');
+ const oldHash=crypto.pbkdf2Sync('legacy-password',salt,120000,32,'sha256').toString('hex');
+ assert.equal(verifyPassword('legacy-password','pbkdf2$'+salt+'$'+oldHash),true);
+});
+
+test('TOTP follows RFC 6238 six-digit SHA-1 vector',()=>{
+ assert.equal(verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59000),true);
+ assert.equal(verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','000000',59000),false);
+});
+
+test('registration issues a short-lived revocable persistent session',async()=>{
+ let users={};const sessions=new Map();const indexes=new Map();
+ const auth=createAuthService({
+  secret:'s'.repeat(48),persistent:()=>true,
+  loadUsers:async()=>users,saveUsers:async value=>{users=value;return true;},
+  loadSession:async id=>sessions.get(id)||null,saveSession:async(id,value)=>{sessions.set(id,value);return true;},
+  deleteSession:async id=>{sessions.set(id,{sid:id,revoked:true,expiresAt:new Date(Date.now()+60000).toISOString()});return true;},
+  loadSessionIndex:async id=>indexes.get(id)||[],saveSessionIndex:async(id,value)=>{indexes.set(id,value);return true;}
+ });
+ const result=await auth.register({email:'test@example.com',password:'long-enough-password'});
+ const payload=auth.authenticate(result.token);
+ assert.equal(payload.role,'USER');
+ assert.equal(await auth.isSessionActive(payload.sid),true);
+ assert.equal((await auth.listSessions(payload.sub)).length,1);
+ assert.equal(await auth.revokeSession(payload.sid),true);
+ assert.equal(await auth.isSessionActive(payload.sid),false);
+});
+
+test('authentication fails closed without persistent storage or a strong signing secret',async()=>{
+ const auth=createAuthService({secret:'short',persistent:()=>false,loadUsers:async()=>({}),saveUsers:async()=>true});
+ await assert.rejects(auth.register({email:'a@example.com',password:'long-enough-password'}),{code:'PERSISTENT_STORAGE_REQUIRED'});
+ assert.throws(()=>auth.createToken({sub:'x'}),{code:'AUTH_SECRET_NOT_CONFIGURED'});
+});
