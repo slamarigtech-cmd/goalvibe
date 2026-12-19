@@ -61,7 +61,7 @@ async function getData(provider,sport,resource,params={}) {
   }
   if(id==='sportapi') {
     if(resource==='matches') {
-      if(sp==='football') return {response:params.date?await sportApi.getFixturesByDate(params.date):await sportApi.getSportLiveEvents(sp)};
+      if(sp==='football') return {response:params.mode==='live'?await sportApi.getSportLiveEvents(sp):await sportApi.getFixturesByDate(params.date||new Date().toISOString().slice(0,10))};
       const prefix=sp==='basketball'?'basketball':'hockey';
       const path=params.mode==='live'?'/'+prefix+'/games/live':'/'+prefix+'/games/date/'+encodeURIComponent(params.date||new Date().toISOString().slice(0,10));
       return await sportApi.requestSportApi(path,{...(params.league?{league:params.league}:{}),...(params.tz?{tz:params.tz}:{})});
@@ -93,9 +93,9 @@ async function getData(provider,sport,resource,params={}) {
     return response.data;
   }
   if(id==='espn') {
-    if(resource==='matches') return {response:params.date?await espn.getFixturesByDate(params.date):await espn.getLiveFixtures()};
+    if(resource==='matches') return {response:params.league?await espn.getSportScoreboard(sp,params.league,params.date):sp==='football'?(params.date?await espn.getFixturesByDate(params.date):await espn.getLiveFixtures()):[]};
     if(resource==='match'||resource==='events'||resource==='lineups'||resource==='statistics') {
-      const summary=await espn.getMatchSummary(params.id);
+      const summary=params.league?await espn.getSportMatchSummary(sp,params.league,params.id):await espn.getMatchSummary(params.id);
       if(!summary) throw Object.assign(new Error('ESPN match summary is unavailable.'),{code:'PROVIDER_DATA_UNAVAILABLE'});
       if(resource==='match') return summary;
       if(resource==='events') return {response:espn.extractEvents(summary)};
