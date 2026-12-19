@@ -2969,9 +2969,24 @@ async function handleSportsLive(req, res) {
             throw Object.assign(new Error('Unsupported provider.'), { code:'UNSUPPORTED_PROVIDER' });
         }
         return (Array.isArray(records) ? records : []).map((event) => {
-          const normalized = normalizeSportsEventContract(event);
+          const fixtureDate = event.date || event.fixture?.date || event.utcDate || null;
+          const statusShort = event.statusShort || event.fixture?.status?.short || event.fixture?.status?.long || event.status || '';
+          const homeName = event.homeName || event.teams?.home?.name || event.homeTeam?.name || '';
+          const awayName = event.awayName || event.teams?.away?.name || event.awayTeam?.name || '';
+          const normalized = normalizeSportsEventContract({
+            ...event,
+            date: fixtureDate,
+            statusShort,
+            homeName,
+            awayName,
+            homeScore: event.homeScore ?? event.goals?.home ?? event.teams?.home?.score ?? null,
+            awayScore: event.awayScore ?? event.goals?.away ?? event.teams?.away?.score ?? null,
+            league: typeof event.league === 'string' ? event.league : (event.league?.name || event.competition?.name || ''),
+            isLive: event.isLive === true || ['1H','2H','HT','ET','PEN','LIVE','IN_PLAY','PAUSED'].includes(String(statusShort).toUpperCase()),
+            isFinished: event.isFinished === true || ['FT','AET','PENS','FINISHED','COMPLETED'].includes(String(statusShort).toUpperCase()),
+          });
           return { ...normalized, source, sources:[source] };
-        }).filter((event) => event && event.homeName && event.awayName);
+        }).filter((event) => event && event.homeName && event.awayName && event.date);
       } catch (error) {
         console.warn('[sports/live] selected provider ' + source + ' failed for ' + day + ': ' + error.message);
         throw error;
