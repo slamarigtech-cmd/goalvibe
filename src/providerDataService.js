@@ -21,9 +21,9 @@ const footballData = axios.create({
 const sportsDb = axios.create({baseURL:'https://www.thesportsdb.com/api/v1/json/3',timeout:12000});
 
 const CAPABILITIES = Object.freeze({
-  sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],credentialRequired:false},
-  sportapi:{sports:['football','basketball','hockey'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head'],credentialRequired:true},
-  espn:{sports:['football','basketball','tennis','cricket','rugby','baseball','hockey','american-football','volleyball','handball','motorsport','mma'],resources:['matches','match','events','lineups','statistics','teams','squads','leaders','bracket'],credentialRequired:false},
+  sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],resourcesBySport:{football:['matches','match','team','standings','topscorers','player','bracket','tracker'],basketball:['matches','match','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],cricket:['matches','match','team','standings','topscorers','player','bracket','tracker'],tennis:['matches','match','team','standings','topscorers','player','bracket','tracker']},credentialRequired:false},
+  sportapi:{sports:['football','basketball','hockey'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head','plays'],resourcesBySport:{football:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head'],basketball:['matches','match','statistics','standings','leagues','teams','players','head-to-head'],hockey:['matches','match','events','plays','statistics','standings','leagues','teams','players','head-to-head']},credentialRequired:true},
+  espn:{sports:['football','basketball','tennis','cricket','rugby','baseball','hockey','american-football','volleyball','handball','motorsport','mma'],resources:['matches','match','events','lineups','statistics','squads','leaders','bracket'],resourcesBySport:{football:['matches','match','events','lineups','statistics','squads','leaders','bracket'],basketball:['matches','match'],tennis:['matches','match'],cricket:['matches','match'],rugby:['matches','match'],baseball:['matches','match'],hockey:['matches','match'],'american-football':['matches','match'],volleyball:['matches','match'],handball:['matches','match'],motorsport:['matches','match'],mma:['matches','match']},credentialRequired:false},
   'api-football':{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','players','head-to-head'],credentialRequired:true},
   highlightly:{sports:['football'],resources:['matches'],credentialRequired:true},
   allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
@@ -43,7 +43,7 @@ async function getData(provider,sport,resource,params={}) {
   const sp=String(sport||'football').toLowerCase();
   const cap=CAPABILITIES[id];
   if(!cap) throw Object.assign(new Error('Unknown selected provider.'),{code:'UNKNOWN_PROVIDER'});
-  if(!cap.sports.includes(sp)||!cap.resources.includes(resource)) throw unsupported(id,sp,resource);
+  if(!cap.sports.includes(sp)||!(cap.resourcesBySport?.[sp]||cap.resources).includes(resource)) throw unsupported(id,sp,resource);
   if(id==='sportscore') {
     const slug=params.slug, matchId=params.id;
     switch(resource) {
@@ -78,6 +78,7 @@ async function getData(provider,sport,resource,params={}) {
         statistics:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/stats',
         events:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/events',
         players:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/players',
+        plays:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/plays',
         teams:'/'+prefix+'/teams/'+encodeURIComponent(params.id),
         leagues:'/'+prefix+'/leagues',
         'head-to-head':'/'+prefix+'/games/h2h/'+encodeURIComponent(params.homeId)+'/'+encodeURIComponent(params.awayId)
