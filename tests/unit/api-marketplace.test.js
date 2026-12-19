@@ -50,6 +50,15 @@ test('AI prediction access is denied on free and quota is enforced on paid plan'
  await assert.rejects(()=>marketplace.consumeAiPrediction('paid-user'),{code:'AI_PREDICTION_QUOTA_EXCEEDED'});
 });
 
+test('lifetime plan grants access without an expiry date',async()=>{
+ const {marketplace}=fixture();
+ await marketplace.savePlan({id:'lifetime',name:'Lifetime',price:299,interval:'lifetime',durationDays:0,dailyQuota:50000,requestsPerMinute:120,maxApiKeys:10,scopes:['sports.*'],sports:['*'],aiPredictions:true,aiPredictionQuota:500});
+ const sub=await marketplace.assignSubscription({userId:'lifetime-user',planId:'lifetime'});
+ assert.equal(sub.expiresAt,null);
+ assert.equal(sub.durationDays,0);
+ assert.equal((await marketplace.getSubscription('lifetime-user')).status,'active');
+});
+
 test('revoked API keys stop authenticating',async()=>{
  const {marketplace}=fixture();
  const created=await marketplace.createKey('user-3');
