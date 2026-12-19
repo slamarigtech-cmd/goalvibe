@@ -15,7 +15,7 @@ export type EventSummary = {
   isLive?: boolean; source?: string; updatedAt?: string;
 };
 
-type RenderSportsEvent = Record<string, unknown>;
+type RenderSportsEvent = Record<string, any>;
 type RenderLivePayload = {
   response?: RenderSportsEvent[];
   updatedAt?: string;
@@ -27,31 +27,45 @@ function numberOrNull(value: unknown): number | null {
   return null;
 }
 
+function teamName(value: unknown, fallback: unknown): string {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object") {
+    const team = value as Record<string, unknown>;
+    const name = team.name ?? team.displayName ?? team.shortName;
+    if (typeof name === "string" && name.trim()) return name.trim();
+  }
+  return typeof fallback === "string" && fallback.trim() ? fallback.trim() : "Team";
+}
+
 export async function getLiveEvents(): Promise<EventSummary[]> {
   try {
-    // Render currently serves the Express API/dashboard. Its live feed is /sports/live
-    // and returns { response: [...], updatedAt, ... }, not the future /api/v1 contract.
-    const payload = await apiGet<RenderLivePayload>("/sports/live");
-    return (Array.isArray(payload.response) ? payload.response : []).map((event, index) => {
-      const live = Boolean(event.isLive);
-      const finished = Boolean(event.isFinished);
-      const home = String(event.homeName ?? event.home ?? event.homeTeam ?? "Home");
-      const away = String(event.awayName ?? event.away ?? event.awayTeam ?? "Away");
-      return {
-        id: String(event.id ?? event.fixtureId ?? `${home}-${away}-${index}`),
-        sport: String(event.sport ?? "Football"),
-        competition: String(event.league ?? event.competition ?? ""),
-        home,
-        away,
-        homeScore: numberOrNull(event.homeScore ?? event.goalsHome),
-        awayScore: numberOrNull(event.awayScore ?? event.goalsAway),
-        status: String(event.statusLong ?? event.status ?? (live ? "LIVE" : finished ? "FT" : "Scheduled")),
-        startTime: String(event.date ?? event.startTime ?? ""),
-        isLive: live,
-        source: String(event.source ?? ""),
-        updatedAt: payload.updatedAt
-      };
-    });
+    // Request only in-progress events. The backend still aggregates SportScore,
+    // ESPN and configured fallbacks, while its response uses the legacy fixture shape.
+    const payload = await apiGet<RenderLivePayload>("/sports/live?mode=live");
+    return (Array.isArray(payload.response) ? payload.response : [])
+      .filter((event) => event.isLive === true)
+      .map((event, index) => {
+        const homeTeam = event.teams?.home ?? event.home_team ?? event.homeTeam;
+        const awayTeam = event.teams?.away ?? event.away_team ?? event.awayTeam;
+        const home = teamName(homeTeam, event.homeName ?? event.home);
+        const away = teamName(awayTeam, event.awayName ?? event.away);
+        const goals = event.goals ?? event.score ?? {};
+        const fixture = event.fixture ?? {};
+        return {
+          id: String(event.providerMatchId ?? event.id ?? fixture.id ?? event.fixtureId ?? `${home}-${away}-${index}`),
+          sport: String(event.sport ?? "Football"),
+          competition: String(event.league?.name ?? event.league ?? event.competition?.name ?? event.competition ?? ""),
+          home,
+          away,
+          homeScore: numberOrNull(event.homeScore ?? goals.home ?? goals.homeScore),
+          awayScore: numberOrNull(event.awayScore ?? goals.away ?? goals.awayScore),
+          status: String(event.statusLong ?? event.statusShort ?? fixture.status?.long ?? fixture.status?.short ?? event.status ?? "LIVE"),
+          startTime: String(event.date ?? fixture.date ?? event.startTime ?? ""),
+          isLive: true,
+          source: String(event.source ?? ""),
+          updatedAt: payload.updatedAt
+        };
+      });
   } catch {
     return [];
   }
