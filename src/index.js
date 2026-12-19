@@ -597,6 +597,7 @@ app.delete('/admin/sports/events/:eventId', requirePermission('events.correct'),
 
 app.use(PROTECTED_API_PREFIXES, requireApiToken);
 app.use('/predictions', async (req,res,next) => {
+  if (req.method !== 'GET' || !/^\/(today|[0-9]+)$/.test(req.path)) return next();
   try {
     if (['OWNER','ADMINISTRATOR','admin'].includes(String(req.auth?.role||''))) return next();
     const userId=req.auth?.ownerUserId||req.auth?.sub;
