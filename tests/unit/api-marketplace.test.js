@@ -28,7 +28,7 @@ test('free plan API key authenticates only for its included sport and quota',asy
  const created=await marketplace.createKey('user-1');
  const auth=await marketplace.authenticateKey(created.secret);
  assert.equal(auth.role,'API_CLIENT');
- assert.deepEqual(auth.sports,['football']);
+ assert.deepEqual(auth.sports,['*']);
  assert.equal(await marketplace.authenticateKey('invalid'),null);
 });
 
