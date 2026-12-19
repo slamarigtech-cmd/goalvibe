@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, Bell, Bookmark, CalendarDays, CircleUserRound, KeyRound, Shield, Star } from "lucide-react";
+import { Activity, Bookmark, CalendarDays, CircleUserRound, KeyRound, Shield, Star } from "lucide-react";
 
 const quickLinks = [
   ["Live scores","Follow matches in progress","/live",Activity],
@@ -18,7 +18,7 @@ export default function DashboardPage() {
     <div className="panel" style={{padding:18,marginTop:22}}>
       <div style={{display:"flex",alignItems:"center",gap:10}}><Shield size={19} color="#f5bd4f"/><strong>Sign-in required for personal data</strong></div>
       <p className="muted" style={{fontSize:13,lineHeight:1.65,margin:"8px 0 0"}}>This page currently provides the user dashboard layout. Personal profile details, followed teams, saved matches, notification preferences and API credentials will appear after account authentication and persistent user storage are connected. No private account data is being fabricated here.</p>
-      <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}><Link href="/login" className="pill">Sign in</Link><Link href="/register" className="pill">Create account</Link></div>
+      <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}><Link href="/api-docs" className="pill">Account API documentation</Link></div>
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14,marginTop:20}}>
       {quickLinks.map(([title,desc,href,Icon])=><Link key={title} href={href} className="panel" style={{padding:19,display:"block"}}><Icon size={21} color="#80adff"/><h2 style={{fontSize:16,margin:"14px 0 6px"}}>{title}</h2><p className="muted" style={{fontSize:13,margin:0,lineHeight:1.5}}>{desc}</p></Link>)}
