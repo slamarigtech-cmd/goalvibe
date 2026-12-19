@@ -46,7 +46,7 @@ function validateEntity(type,input,existing={}){
  }
  return record;
 }
-function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)=>sharedCache.set(key,value,31536000,31536000),persistent=()=>sharedCache.isSharedConfigured(),appendAudit=async entry=>{
+function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)=>sharedCache.set(key,value,31536000,31536000),persistent=()=>sharedCache.isSharedConfigured(),incrementUsage=(key,ttl)=>sharedCache.increment(key,ttl),appendAudit=async entry=>{
  const current=await sharedCache.get('goalvibe:admin:audit:v1');return sharedCache.set('goalvibe:admin:audit:v1',[entry,...(Array.isArray(current)?current:[])].slice(0,2000),31536000,31536000);
 }}={}){
  async function read(type){if(!REGISTRY_KEYS[type])fail('UNKNOWN_REGISTRY','Unknown management registry.');const raw=await load(REGISTRY_KEYS[type]);if(type==='users')return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};return Array.isArray(raw)?raw:[];}
@@ -69,7 +69,7 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
   if(!client)return null;
   if(client.expiresAt&&Date.parse(client.expiresAt)<=Date.now())return null;
   const day=new Date().toISOString().slice(0,10);
-  const count=await sharedCache.increment('goalvibe:api-usage:'+client.id+':'+day,86400);
+  const count=await incrementUsage('goalvibe:api-usage:'+client.id+':'+day,86400);
   if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API usage quota storage is unavailable.');
   if(count>client.dailyQuota)fail('API_QUOTA_EXCEEDED','This API client has exceeded its daily request quota.');
   return {sub:client.id,clientId:client.id,role:'API_CLIENT',type:'api_client',scopes:client.scopes||[],email:client.name};
