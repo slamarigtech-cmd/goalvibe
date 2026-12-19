@@ -9,7 +9,8 @@ const emptyForm = { sport:"football", league:"", date:"", homeName:"", awayName:
 
 export default function ManualSportsAdminPage() {
   const [email,setEmail] = useState("");
-  const [password,setPassword] = useState("");\n  const [otp,setOtp] = useState("");
+  const [password,setPassword] = useState("");
+  const [otp,setOtp] = useState("");
   const [token,setToken] = useState("");
   const [events,setEvents] = useState<EventRow[]>([]);
   const [form,setForm] = useState(emptyForm);
@@ -78,7 +79,8 @@ export default function ManualSportsAdminPage() {
     {!token ? <form onSubmit={login} className="panel" style={{padding:20,maxWidth:520,marginTop:20,display:"grid",gap:12}}>
       <h2 style={{margin:0,fontSize:18}}>Administrator sign-in</h2><p className="muted" style={{fontSize:13,margin:0}}>The access token stays in memory for this tab and is not written to local storage.</p>
       <label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" style={inputStyle}/></label>
-      <label>Password<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" style={inputStyle}/></label>\n      <label>Authenticator code<input required inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)} style={inputStyle}/></label>
+      <label>Password<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" style={inputStyle}/></label>
+      <label>Authenticator code<input required inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)} style={inputStyle}/></label>
       <button className="pill" disabled={busy} type="submit">{busy?"Signing in…":"Sign in securely"}</button>
     </form> : <>
       <form onSubmit={saveEvent} className="panel" style={{padding:20,marginTop:20}}>
