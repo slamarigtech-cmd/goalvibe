@@ -1,4 +1,18 @@
-require('dotenv').config();
+re
+function requirePermission(permission) {
+  return (req, res, next) => {
+    try {
+      req.auth = authService.authenticate(bearerToken(req));
+      if (!hasPermission(req.auth.role, permission)) {
+        return res.status(403).json({ error: 'permission_denied', message: 'The account does not have the required permission.', requiredPermission: permission });
+      }
+      next();
+    } catch (error) {
+      return res.status(401).json({ error: 'invalid_api_token', message: error.message });
+    }
+  };
+}
+quire('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
@@ -41,6 +55,8 @@ const {
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
+const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
+const platformRegistry = createPlatformRegistry();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -310,7 +326,38 @@ app.post('/auth/firebase', async (req, res) => {
   }
 });
 
-app.get('/admin/providers', requireAdmin, async (req, res) => {
+
+function registryError(res,error) {
+ const status=['INVALID_RECORD','INVALID_ID','INVALID_ROLE','INVALID_EMAIL','INVALID_PASSWORD','USER_EXISTS'].includes(error.code)?400
+  :error.code==='RECORD_NOT_FOUND'||error.code==='USER_NOT_FOUND'?404
+  :['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code)?503
+  :error.code==='OWNER_PROTECTED'?409:500;
+ return res.status(status).json({error:error.code||'PLATFORM_MANAGEMENT_FAILED',message:error.message});
+}
+app.get('/admin/roles',requirePermission('roles.manage'),(req,res)=>res.json({roles:PERMISSIONS}));
+for (const type of ['users','applications','websites','api_clients']) {
+ const permission=type==='users'?'users.read':type+'.read';
+ const manage=type==='users'?'users.manage':type+'.manage';
+ app.get('/admin/'+type,requirePermission(permission),async(req,res)=>{
+  try{res.json(await platformRegistry.list(type,{q:req.query.q,status:req.query.status,limit:req.query.limit,offset:req.query.offset}));}catch(e){registryError(res,e);}
+ });
+ app.post('/admin/'+type,requirePermission(manage),async(req,res)=>{
+  try{const record=await platformRegistry.create(type,req.body||{},req.auth||{});res.status(201).json({item:record,secret:record.secret||undefined});}catch(e){registryError(res,e);}
+ });
+ app.patch('/admin/'+type+'/:id',requirePermission(manage),async(req,res)=>{
+  try{res.json({item:await platformRegistry.update(type,req.params.id,req.body||{},req.auth||{})});}catch(e){registryError(res,e);}
+ });
+ app.delete('/admin/'+type+'/:id',requirePermission(manage),async(req,res)=>{
+  try{res.json(await platformRegistry.remove(type,req.params.id,req.auth||{}));}catch(e){registryError(res,e);}
+ });
+}
+app.get('/me',requirePermission('profile.read'),async(req,res)=>{
+ try{res.json({user:await platformRegistry.selfProfile(req.auth.sub)});}catch(e){registryError(res,e);}
+});
+app.patch('/me',requirePermission('profile.update'),async(req,res)=>{
+ try{res.json({user:await platformRegistry.updateSelf(req.auth.sub,req.body||{})});}catch(e){registryError(res,e);}
+});
+\napp.get('/admin/providers', requireAdmin, async (req, res) => {
   res.json(await providerConfig.getConfig());
 });
 
