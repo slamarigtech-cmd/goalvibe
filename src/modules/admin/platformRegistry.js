@@ -5,7 +5,7 @@ const sharedCache = require('../../sharedCache');
 const REGISTRY_KEYS = { applications:'goalvibe:platform:applications:v1', websites:'goalvibe:platform:websites:v1', api_clients:'goalvibe:platform:api-clients:v1', users:'goalvibe:auth:users:v1' };
 const PERMISSIONS = Object.freeze({
  OWNER:['*'],
- ADMINISTRATOR:['dashboard.read','providers.manage','catalog.manage','events.correct','users.read','users.manage','roles.manage','applications.read','applications.manage','websites.read','websites.manage','api_clients.read','api_clients.manage','audit.read','settings.manage','content.manage'],
+ ADMINISTRATOR:['dashboard.read','providers.read','providers.manage','catalog.manage','events.correct','users.read','users.manage','roles.manage','applications.read','applications.manage','websites.read','websites.manage','api_clients.read','api_clients.manage','audit.read','settings.manage','content.manage'],
  SPORTS_EDITOR:['dashboard.read','catalog.read','events.read','events.correct'],
  DATA_OPERATOR:['dashboard.read','providers.read','events.read','events.correct'],
  SUPPORT:['dashboard.read','users.read','users.support'],
