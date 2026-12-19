@@ -409,7 +409,7 @@ app.get('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,
  try{res.json({sessions:await authService.listSessions(req.params.id)});}catch(e){registryError(res,e);}
 });
 app.delete('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
- try{res.json(await authService.revokeUserSessions(req.params.id));}catch(e){registryError(res,e);}
+ try{const result=await authService.revokeUserSessions(req.params.id);const current=await sharedCache.get('goalvibe:admin:audit:v1');const saved=await sharedCache.set('goalvibe:admin:audit:v1',[{action:'user.sessions_revoked',targetType:'user',targetId:req.params.id,actor:req.auth.email||req.auth.sub,after:result,createdAt:new Date().toISOString()},...(Array.isArray(current)?current:[])].slice(0,2000),31536000,31536000);if(saved===false)return res.status(503).json({error:'AUDIT_WRITE_FAILED',message:'Session revocation audit could not be persisted.'});res.json(result);}catch(e){registryError(res,e);}
 });
 app.get('/me',requirePermission('profile.read'),async(req,res)=>{
  try{res.json({user:await platformRegistry.selfProfile(req.auth.sub)});}catch(e){registryError(res,e);}
@@ -430,7 +430,7 @@ app.post('/admin/providers', requirePermission('providers.manage'), async (req, 
     });
     res.json(config);
   } catch (error) {
-    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
   }
 });
 
@@ -442,7 +442,7 @@ app.put('/admin/providers/order', requirePermission('providers.manage'), async (
     });
     res.json(config);
   } catch (error) {
-    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
   }
 });
 
