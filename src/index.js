@@ -144,6 +144,11 @@ function requiredApiScope(pathname) {
 }
 
 async function requireApiToken(req, res, next) {
+  // Public read-only live-score endpoints power the website and app without
+  // requiring visitors to create an API client. All other sports routes remain protected.
+  if (req.method === 'GET' && ['/sports/live', '/dashboard/sports/live'].includes(req.path)) {
+    return next();
+  }
   try {
     if (!req.apiClientAuthenticated) {
       const supplied = bearerToken(req);
@@ -200,7 +205,8 @@ function requirePermission(permission) {
 // TTLs follow data volatility; Redis is optional, with process-memory fallback.
 app.use(async (req, res, next) => {
   if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path) || req.path === '/admin' || req.path.startsWith('/admin/')) return next();
-  if (PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
+  const isPublicLiveFeed = req.method === 'GET' && ['/sports/live', '/dashboard/sports/live'].includes(req.path);
+  if (!isPublicLiveFeed && PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
     try {
       const supplied = bearerToken(req);
       try { req.auth = authService.authenticate(supplied); }
