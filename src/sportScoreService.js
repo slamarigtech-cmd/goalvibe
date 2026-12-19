@@ -137,9 +137,32 @@ function extractMatches(payload) {
   return [];
 }
 
-async function getFootballMatches(limit = 50) {
+async function getFootballMatches(limit = 50, options = {}) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 50);
+  const date = options.date;
+  const status = options.status;
+  if (date) {
+    // The widget endpoint mixes live and recent results. Use the day/status
+    // fixtures endpoint for accurate live, upcoming and completed filters.
+    const response = await client.get('/api/v1/fixtures/', {
+      params: {
+        sport: 'football',
+        date,
+        ...(status ? { status } : {}),
+        limit: safeLimit,
+        src: 'goalvibe',
+      },
+    });
+    const matches = extractMatches(response.data);
+    if (!matches.length && response.data && typeof response.data === 'object' &&
+        !['matches', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) {
+      throw new Error('SportScore fixtures endpoint returned an unrecognised matches envelope.');
+    }
+    return matches.map(normalizeMatch).filter(Boolean);
+  }
+
   const response = await client.get('/api/widget/matches/', {
-    params: { sport: 'football', limit: Math.min(Math.max(Number(limit) || 50, 1), 50), src: 'goalvibe' },
+    params: { sport: 'football', limit: safeLimit, src: 'goalvibe' },
   });
   const matches = extractMatches(response.data);
   if (!matches.length && response.data && typeof response.data === 'object' &&
