@@ -1,8 +1,9 @@
 re
 function requirePermission(permission) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     try {
       req.auth = authService.authenticate(bearerToken(req));
+      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
       if (!hasPermission(req.auth.role, permission)) {
         return res.status(403).json({ error: 'permission_denied', message: 'The account does not have the required permission.', requiredPermission: permission });
       }
@@ -131,23 +132,27 @@ function bearerToken(req) {
   return String(req.get('x-api-key') || '').trim();
 }
 
-function requireApiToken(req, res, next) {
+async function requireApiToken(req, res, next) {
   try {
     req.auth = authService.authenticate(bearerToken(req));
+    if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+      return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
+    }
     next();
   } catch (error) {
-    res.status(401).json({ error: 'invalid_api_token', message: error.message });
+    res.status(401).json({ error: error.code || 'invalid_api_token', message: error.message });
   }
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   try {
     req.auth = authService.authenticate(bearerToken(req));
-    if (req.auth.role !== 'admin') throw new Error('Admin access is required.');
+    if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+    if (!['admin','OWNER','ADMINISTRATOR'].includes(req.auth.role)) throw new Error('Admin access is required.');
     next();
   } catch (error) {
     res.status(error.message === 'Admin access is required.' ? 403 : 401).json({
-      error: error.message === 'Admin access is required.' ? 'admin_required' : 'invalid_api_token',
+      error: error.message === 'Admin access is required.' ? 'admin_required' : (error.code || 'invalid_api_token'),
       message: error.message,
     });
   }
@@ -277,16 +282,24 @@ app.delete('/admin/plans/:id', requireAdmin, (req, res) => {
   res.json({ plans: servicePlans });
 });
 
-app.post('/auth/admin/login', (req, res) => {
+app.post('/auth/admin/login', async (req, res) => {
   try {
-    const result = authService.adminLogin(req.body || {});
-    res.json({ ...result, tokenType: 'Bearer' });
+    const result = await authService.adminLogin(req.body || {});
+    res.json(result);
   } catch (error) {
-    res.status(error.code === 'ADMIN_NOT_CONFIGURED' ? 503 : 401).json({
+    res.status(['ADMIN_NOT_CONFIGURED','ADMIN_MFA_NOT_CONFIGURED','PERSISTENT_STORAGE_REQUIRED','SESSION_STORAGE_FAILED','AUTH_SECRET_NOT_CONFIGURED'].includes(error.code) ? 503 : 401).json({
       error: error.code || 'admin_login_failed',
       message: error.message,
     });
   }
+});
+
+app.post('/auth/logout', async (req,res) => {
+  try {
+    const payload=authService.authenticate(bearerToken(req));
+    if(payload.sid) await authService.revokeSession(payload.sid);
+    res.json({success:true});
+  } catch(error) { res.status(401).json({error:error.code||'LOGOUT_FAILED',message:error.message}); }
 });
 
 app.post('/auth/firebase', async (req, res) => {
