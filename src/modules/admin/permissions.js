@@ -1,7 +1,7 @@
 'use strict';
 const rolePermissions = {
  OWNER:['*'],
- ADMINISTRATOR:['dashboard.read','providers.manage','catalog.manage','events.correct','users.read','users.manage','roles.manage','applications.read','applications.manage','websites.read','websites.manage','api_clients.read','api_clients.manage','audit.read','settings.manage','content.manage'],
+ ADMINISTRATOR:['dashboard.read','providers.read','providers.manage','catalog.manage','events.correct','users.read','users.manage','roles.manage','applications.read','applications.manage','websites.read','websites.manage','api_clients.read','api_clients.manage','audit.read','settings.manage','content.manage'],
  SPORTS_EDITOR:['dashboard.read','catalog.read','events.read','events.correct','content.manage'],
  DATA_OPERATOR:['dashboard.read','providers.read','events.read','events.correct'],
  SUPPORT:['dashboard.read','users.read','users.support'],
