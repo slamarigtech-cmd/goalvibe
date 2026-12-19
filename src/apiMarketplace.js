@@ -65,15 +65,16 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     const hash=crypto.createHash('sha256').update(secret).digest('hex'),rows=await read(KEYS_KEY,[]);
     const key=rows.find(k=>k.secretHash&&k.status==='active'&&k.secretHash.length===hash.length&&crypto.timingSafeEqual(Buffer.from(k.secretHash),Buffer.from(hash)));
     if(!key)return null;
-    const sub=await getSubscription(key.userId);if(sub.status!=='active'||sub.planId!==key.planId)return null;
-    if(key.expiresAt&&Date.parse(key.expiresAt)<=Date.now())return null;
+    const sub=await getSubscription(key.userId);if(sub.status!=='active')return null;
+    if(sub.expiresAt&&Date.parse(sub.expiresAt)<=Date.now())return null;
+    const plan=(await plans()).find(p=>p.id===sub.planId&&p.active);if(!plan)return null;
     const day=new Date().toISOString().slice(0,10),count=await increment('goalvibe:marketplace:usage:'+key.id+':'+day,86400);
     if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API quota storage is unavailable.');
-    if(count>key.dailyQuota)fail('API_QUOTA_EXCEEDED','Daily API request quota exceeded.');
+    if(count>plan.dailyQuota)fail('API_QUOTA_EXCEEDED','Daily API request quota exceeded.');
     const minuteKey='goalvibe:marketplace:rate:'+key.id+':'+Math.floor(Date.now()/60000),minuteCount=await increment(minuteKey,60);
     if(minuteCount===null)fail('API_QUOTA_STORE_UNAVAILABLE','API rate-limit storage is unavailable.');
-    if(minuteCount>key.requestsPerMinute)fail('API_RATE_LIMITED','API requests per minute limit exceeded.');
-    return{sub:key.id,clientId:key.id,ownerUserId:key.userId,role:'API_CLIENT',type:'marketplace_api_key',scopes:key.scopes||[],email:key.name,sports:key.sports||['football']};
+    if(minuteCount>plan.requestsPerMinute)fail('API_RATE_LIMITED','API requests per minute limit exceeded.');
+    return{sub:key.id,clientId:key.id,ownerUserId:key.userId,role:'API_CLIENT',type:'marketplace_api_key',scopes:plan.scopes||[],email:key.name,sports:plan.sports||['football']};
   }
   async function consumeAiPrediction(userId) {
     const sub=await getSubscription(userId);
