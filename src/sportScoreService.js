@@ -4,6 +4,8 @@ const axios = require('axios');
 const crypto = require('crypto');
 
 const SPORT_SCORE_BASE_URL = 'https://sportscore.com';
+const fixtureResponseCache = new Map();
+const FIXTURE_CACHE_TTL_MS = 5 * 60 * 1000;
 const client = axios.create({
   baseURL: SPORT_SCORE_BASE_URL,
   timeout: 12000,
@@ -155,11 +157,17 @@ async function getFootballMatches(limit = 50) {
 async function getFootballFixtures(date, status, limit = 100) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new TypeError('SportScore fixture date must use YYYY-MM-DD.');
   if (status && !['live', 'finished', 'upcoming'].includes(status)) throw new TypeError('Invalid SportScore fixture status.');
-  const params = { sport: 'football', date, limit: Math.min(Math.max(Number(limit) || 100, 1), 100), src: 'goalvibe' };
+  const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 100);
+  const cacheKey = [date, status || 'all', safeLimit].join(':');
+  const cached = fixtureResponseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.matches;
+  const params = { sport: 'football', date, limit: safeLimit, src: 'goalvibe' };
   if (status) params.status = status;
   const response = await client.get('/api/v1/fixtures/', { params });
   const matches = extractMatches(response.data);
   if (!matches.length && response.data && typeof response.data === 'object' && !['matches', 'fixtures', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) throw new Error('SportScore fixtures endpoint returned an unrecognised response envelope.');
-  return matches.map(normalizeMatch).filter(Boolean);
+  const normalized = matches.map(normalizeMatch).filter(Boolean);
+  fixtureResponseCache.set(cacheKey, { matches: normalized, expiresAt: Date.now() + FIXTURE_CACHE_TTL_MS });
+  return normalized;
 }
 module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
