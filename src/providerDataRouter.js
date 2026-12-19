@@ -16,7 +16,7 @@ function createProviderDataRouter(providerConfig) {
     if(!provider||config.providers?.[provider]?.enabled!==true) return res.status(503).json({error:'NO_PROVIDER_SELECTED',response:[],providerMode:'single'});
     try{
       const data=await getData(provider,sport,resource,{...req.query});
-      res.json({response:data?.response??data,data: data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage: {supported:true}});
+      res.json({response:data?.response??data,data: data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage: {supported:true},...(provider==='sportscore'?{attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'}}:{})});
     }catch(error){
       const status=error.code==='PROVIDER_NOT_CONFIGURED'?503:error.code==='UNSUPPORTED_CAPABILITY'?422:error.code==='INVALID_ARGUMENT'?400:502;
       res.status(status).json({error:error.code||'PROVIDER_FAILURE',message:error.message,provider,sport,resource,providerMode:'single',fallbackAttempted:false});
@@ -29,7 +29,7 @@ function createProviderDataRouter(providerConfig) {
     if(!provider||config.providers?.[provider]?.enabled!==true) return res.status(503).json({error:'NO_PROVIDER_SELECTED',providerMode:'single'});
     try{
       const data=await getData(provider,sport,resource,{...req.query,id,slug:req.query.slug||id});
-      res.json({response:data?.response??data,data:data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage:{supported:true}});
+      res.json({response:data?.response??data,data:data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage:{supported:true},...(provider==='sportscore'?{attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'}}:{})});
     }catch(error){
       const status=error.code==='PROVIDER_NOT_CONFIGURED'?503:error.code==='UNSUPPORTED_CAPABILITY'?422:error.code==='INVALID_ARGUMENT'?400:502;
       res.status(status).json({error:error.code||'PROVIDER_FAILURE',message:error.message,provider,sport,resource,providerMode:'single',fallbackAttempted:false});
