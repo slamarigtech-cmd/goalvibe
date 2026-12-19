@@ -60,7 +60,7 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
   const rows=(await read(type)).filter(r=>(!q||[r.name,r.domain,r.packageId].some(v=>String(v||'').toLowerCase().includes(String(q).toLowerCase())))&&(!status||r.status===status));
   return{items:rows.slice(Math.max(0,offset),Math.max(0,offset)+Math.min(200,Math.max(1,Number(limit)||100))),total:rows.length};
  }
- async function create(type,input,actor){
+ async function authenticateApiClient(secret){\n  if(!secret||typeof secret!=='string')return null;\n  const hash=crypto.createHash('sha256').update(secret).digest('hex');\n  const clients=await read('api_clients');\n  const client=clients.find(row=>row.secretHash&&row.status==='active'&&row.secretHash.length===hash.length&&crypto.timingSafeEqual(Buffer.from(row.secretHash),Buffer.from(hash)));\n  if(!client)return null;\n  if(client.expiresAt&&Date.parse(client.expiresAt)<=Date.now())return null;\n  const day=new Date().toISOString().slice(0,10);\n  const count=await sharedCache.increment('goalvibe:api-usage:'+client.id+':'+day,86400);\n  if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API usage quota storage is unavailable.');\n  if(count>client.dailyQuota)fail('API_QUOTA_EXCEEDED','This API client has exceeded its daily request quota.');\n  return {sub:client.id,clientId:client.id,role:'API_CLIENT',type:'api_client',scopes:client.scopes||[],email:client.name};\n}\n async function create(type,input,actor){
   if(type==='users'){
    const email=String(input?.email||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('INVALID_EMAIL','A valid email is required.');
    const users=await read('users');if(users[email])fail('USER_EXISTS','An account with this email already exists.');
@@ -70,7 +70,7 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
   }
   if(!PLATFORM_TYPES.has(type))fail('UNKNOWN_REGISTRY','Unknown management registry.');
   const rows=await read(type),now=new Date().toISOString(),id=crypto.randomUUID();const record={id,...validateEntity(type,input),createdAt:now,updatedAt:now,createdBy:String(actor?.email||actor?.sub||'admin')};
-  if(type==='api_clients'){const secret='gv_live_'+crypto.randomBytes(32).toString('base64url');record.secretHash=crypto.createHash('sha256').update(secret).digest('hex');rows.push(record);await write(type,rows,'api_client.created',id,actor,null,record);return{...safeRecord(record),secret};}
+  if(type==='api_clients'){const secret='gv_live_'+crypto.randomBytes(32).toString('base64url');record.secretHash=crypto.createHash('sha256').update(secret).digest('hex');record.lastFour=secret.slice(-4);rows.push(record);await write(type,rows,'api_client.created',id,actor,null,record);return{...safeRecord(record),secret};}
   rows.push(record);await write(type,rows,type+'.created',id,actor,null,record);return record;
  }
  async function update(type,id,input,actor){
@@ -94,6 +94,6 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
  }
  async function selfProfile(userId){const user=Object.values(await read('users')).find(u=>u?.id===userId);if(!user)fail('USER_NOT_FOUND','User account was not found.');return safeRecord(user);}
  async function updateSelf(userId,patch){const users=await read('users'),key=Object.keys(users).find(k=>users[k]?.id===userId);if(!key)fail('USER_NOT_FOUND','User account was not found.');const before=users[key],after={...before,displayName:String(patch.displayName??before.displayName??'').trim().slice(0,80),preferences:{...(before.preferences||{}),...(patch.preferences||{})},updatedAt:new Date().toISOString()};users[key]=after;await write('users',users,'user.profile_updated',userId,{sub:userId},before,after);return safeRecord(after);}
- return{list,create,update,remove,selfProfile,updateSelf};
+ return{list,create,update,remove,selfProfile,updateSelf,authenticateApiClient};
 }
 module.exports={createPlatformRegistry,hasPermission,PERMISSIONS,ROLE_NAMES};
