@@ -34,7 +34,7 @@ Admins can create, edit and remove plans with:
 - Allowed sports and API scopes.
 - AI prediction access and prediction quota per plan period.
 
-Admins can assign a plan to a user by account ID and set a duration override. The user account ID is available from the main admin Users registry. The subscription assignment is persistent and updates API key entitlements.
+Admins can assign a plan to a user by account ID and set a duration override. The user account ID is available from the main admin Users registry. Users can submit upgrade requests from the developer dashboard; admins review and approve/reject them in the marketplace admin page. Approval assigns the requested plan. The subscription assignment is persistent and updates API key entitlements.
 
 ## AI predictions
 
