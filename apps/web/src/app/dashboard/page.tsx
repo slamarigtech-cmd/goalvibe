@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, Bookmark, CalendarDays, CircleUserRound, KeyRound, Shield, Star } from "lucide-react";
+import { Activity, Bookmark, CalendarDays, CircleUserRound, KeyRound, Shield, Star, Bell } from "lucide-react";
 
 const quickLinks = [
   ["Live scores","Follow matches in progress","/live",Activity],
