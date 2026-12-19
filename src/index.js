@@ -2914,37 +2914,84 @@ const MULTI_SPORT_FEEDS = [
 async function handleSportsLive(req, res) {
   const mode = String(req.query.mode || 'all').toLowerCase();
   const requestedDate = typeof req.query.date === 'string' ? req.query.date : undefined;
-  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
-  if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
-  const cacheKey = 'sports_score_only_' + mode + '_' + (requestedDate || 'rolling-8-days');
+  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) return res.status(400).json({ error:'invalid_mode', allowed:['all','live','upcoming','results'] });
+  if (requestedDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)) return res.status(400).json({ error:'invalid_date', message:'date must use YYYY-MM-DD.' });
+  const state = await providerConfig.getConfig();
+  const providerId = state.primary;
+  if (!providerId || state.providers?.[providerId]?.enabled !== true) {
+    return res.status(503).json({ error:'NO_PROVIDER_SELECTED', message:'Enable exactly one sports data provider in Admin > Providers.', response:[], count:0, counts:{live:0,upcoming:0,results:0}, sources:[], providerMode:'single' });
+  }
+  const providerNames = { sportscore:'sportscore.com', sportapi:'sportapi.ai', espn:'espn', 'api-football':'api-football', highlightly:'highlightly', allsportsapi:'allsportsapi', 'football-data':'football-data.org', thesportsdb:'thesportsdb' };
+  const source = providerNames[providerId] || providerId;
+  const dates = requestedDate ? [requestedDate] : Array.from({length:8},(_,offset)=>new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+offset-1)).toISOString().slice(0,10));
+  const cacheKey = 'sports_single_' + providerId + '_' + mode + '_' + (requestedDate || 'rolling-8-days');
   const cached = getCached(cacheKey);
   if (cached) return res.json(cached);
   try {
-    const providerState = await providerConfig.getConfig();
-    if (providerState.providers?.sportscore?.enabled !== true) return res.status(503).json({ error: 'SPORTSCORE_DISABLED', message: 'SportScore is disabled. This feed does not use alternative providers.', response: [], count: 0, counts: { live: 0, upcoming: 0, results: 0 }, sources: [], providerPriority: [] });
-    const today = new Date();
-    const dates = requestedDate ? [requestedDate] : Array.from({ length: 8 }, (_, offset) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset - 1)).toISOString().slice(0, 10));
-    const dayResults = await Promise.all(dates.map(async (day) => {
-      try { return await sportScoreService.getFootballFixtures(day, undefined, 100); }
-      catch (error) { console.warn('[sports/live] SportScore fixtures unavailable for ' + day + ': ' + error.message); return []; }
+    const byDate = await Promise.all(dates.map(async (day) => {
+      try {
+        let records = [];
+        switch (providerId) {
+          case 'sportscore':
+            records = await sportScoreService.getFootballFixtures(day, undefined, 100);
+            break;
+          case 'sportapi':
+            records = await sportApiService.getSportFixtures('football', day);
+            break;
+          case 'espn':
+            records = await espnService.getFixturesByDate(day);
+            break;
+          case 'api-football': {
+            if (!API_FOOTBALL_KEY) throw Object.assign(new Error('API_FOOTBALL_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
+            const response = await apiFootballClient.get('/fixtures', { params:{ date:day } });
+            records = response.data?.response || [];
+            break;
+          }
+          case 'highlightly':
+            records = await footballProviderAdapters.getHighlightlyFixtures(day);
+            break;
+          case 'allsportsapi':
+            if (mode !== 'live' && mode !== 'all') return [];
+            records = await footballProviderAdapters.getAllSportsLive();
+            break;
+          case 'football-data': {
+            if (!FOOTBALL_DATA_KEY) throw Object.assign(new Error('FOOTBALL_DATA_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
+            const response = await footballDataClient.get('/matches', { params:{ dateFrom:day, dateTo:day } });
+            records = (response.data?.matches || []).map(normalizeFDFixture);
+            break;
+          }
+          case 'thesportsdb': {
+            const response = await sportsDbClient.get('/eventsday.php', { params:{ d:day, s:'Soccer' } });
+            records = (response.data?.events || []).map(normalizeTSDBEvent).filter(Boolean);
+            break;
+          }
+          default:
+            throw Object.assign(new Error('Unsupported provider.'), { code:'UNSUPPORTED_PROVIDER' });
+        }
+        return (Array.isArray(records) ? records : []).map((event) => {
+          const normalized = normalizeSportsEventContract(event);
+          return { ...normalized, source, sources:[source] };
+        }).filter((event) => event && event.homeName && event.awayName);
+      } catch (error) {
+        console.warn('[sports/live] selected provider ' + source + ' failed for ' + day + ': ' + error.message);
+        throw error;
+      }
     }));
-    const all = dayResults.flat().map((event) => normalizeSportsEventContract({ ...event, source: 'sportscore.com', sources: ['sportscore.com'] })).filter(Boolean);
-    const seen = new Set();
-    const deduplicated = all.filter((event) => {
-      const key = [String(event.homeName || '').trim().toLowerCase(), String(event.awayName || '').trim().toLowerCase(), String(event.date || '').slice(0, 10)].join('|');
-      if (!event.homeName || !event.awayName || seen.has(key)) return false;
-      seen.add(key); return true;
-    });
-    const response = mode === 'all' ? deduplicated : filterSportsEvents(deduplicated, mode);
-    const counts = { live: deduplicated.filter((event) => event.isLive).length, upcoming: deduplicated.filter((event) => event.isUpcoming).length, results: deduplicated.filter((event) => event.isFinished).length };
-    const payload = { response, count: response.length, counts, mode, updatedAt: new Date().toISOString(), sources: ['sportscore.com'], providerPriority: ['sportscore.com'], providerMode: 'sportscore_only', attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' }, note: 'SportScore is the only enabled sports data provider. Fixtures are loaded by UTC date.' };
-    setCache(cacheKey, payload, 300);
-    await sharedCache.set('goalvibe:' + cacheKey, payload, 300, 600).catch(() => {});
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=240');
+    const unique = new Map();
+    for (const event of byDate.flat()) {
+      const key = [String(event.homeName).toLowerCase(),String(event.awayName).toLowerCase(),String(event.date || event.fixture?.date || '').slice(0,10)].join('|');
+      if (!unique.has(key)) unique.set(key,event);
+    }
+    const events = [...unique.values()];
+    const response = mode === 'all' ? events : filterSportsEvents(events, mode, requestedDate);
+    const counts = { live:events.filter(e=>e.isLive).length, upcoming:events.filter(e=>e.isUpcoming).length, results:events.filter(e=>e.isFinished).length };
+    const payload = { response, count:response.length, counts, mode, updatedAt:new Date().toISOString(), sources:[source], providerPriority:[source], providerMode:'single', selectedProvider:providerId, attribution:providerId==='sportscore'?{sportScore:'Powered by SportScore',url:'https://sportscore.com/'}:undefined };
+    setCache(cacheKey,payload,providerId==='api-football'||providerId==='sportapi'?60:180);
+    res.set('Cache-Control','public, max-age=30, stale-while-revalidate=30');
     return res.json(payload);
-  } catch (err) {
-    console.error('[sports/live] SportScore feed error:', err.message);
-    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load football fixtures from SportScore.', provider: 'sportscore.com' });
+  } catch (error) {
+    const status = error.code==='PROVIDER_NOT_CONFIGURED' ? 503 : 502;
+    return res.status(status).json({ error:error.code || 'PROVIDER_FAILURE', message:error.message || 'Selected provider failed. No backup provider was attempted.', provider:source, providerMode:'single', response:[], count:0 });
   }
 }
 
