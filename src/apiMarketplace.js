@@ -60,7 +60,7 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     const record={id,userId,name:String(name).trim().slice(0,80)||'My API key',secretHash:crypto.createHash('sha256').update(secret).digest('hex'),lastFour:secret.slice(-4),status:'active',planId:plan.id,scopes:plan.scopes,dailyQuota:plan.dailyQuota,requestsPerMinute:plan.requestsPerMinute,sports:plan.sports,createdAt:new Date().toISOString(),expiresAt:sub.expiresAt||null};
     rows.push(record);await write(KEYS_KEY,rows);return{key:{id,name:record.name,lastFour:record.lastFour,status:record.status,planId:record.planId,createdAt:record.createdAt,expiresAt:record.expiresAt},secret};
   }
-  async function listKeys(userId){return(await read(KEYS_KEY,[])).filter(k=>k.userId===userId).map(({secretHash,...k})=>k);}
+  async function listKeys(userId){const sub=await getSubscription(userId);return(await read(KEYS_KEY,[])).filter(k=>k.userId===userId).map(({secretHash,...k})=>({...k,planId:sub.planId,expiresAt:sub.expiresAt}));}
   async function revokeKey(userId,id){const rows=await read(KEYS_KEY,[]),idx=rows.findIndex(k=>k.id===id&&k.userId===userId);if(idx<0)fail('API_KEY_NOT_FOUND','API key was not found.');rows[idx]={...rows[idx],status:'revoked',revokedAt:new Date().toISOString()};await write(KEYS_KEY,rows);return{id,revoked:true};}
   async function authenticateKey(secret){
     if(!secret||typeof secret!=='string')return null;
