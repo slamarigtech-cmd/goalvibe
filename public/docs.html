@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071329">
+<title>Live Sports API | Documentation</title>
+<style>
+:root{color-scheme:dark;--bg:#071329;--panel:#0d1d39;--panel2:#10264b;--line:#1b3964;--muted:#9cb1d0;--cyan:#28c8ff;--green:#22d38a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 15% -10%,#143a78 0,transparent 38%),var(--bg);color:#f4f8ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+a{color:var(--cyan);text-decoration:none}
+.shell{max-width:1050px;margin:auto;padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0 22px;border-bottom:1px solid var(--line)}
+.nav{display:flex;gap:12px;align-items:center}
+.btn{background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:8px 14px;border-radius:10px;font-weight:700;font-size:13px}
+.btn.secondary{background:var(--panel);border:1px solid var(--line);color:#dce9ff}
+.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:18px}
+pre{background:#050d1d;border:1px solid var(--line);border-radius:10px;padding:13px;overflow-x:auto;font-size:13px;color:#bfe8ff}
+code{color:#7af0c1}
+.ep{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:14px}
+.method{background:#12396d;color:#77dfff;padding:3px 8px;border-radius:6px;font-weight:800;font-size:11px}
+.method.post{background:#124b3c;color:#7af0c1}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.plan{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px}
+.plan h4{margin:0 0 6px;font-size:16px}
+.price{font-size:24px;font-weight:900;color:var(--cyan);margin-bottom:10px}
+.plan ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div><strong style="font-size:20px">Sports Data API Docs</strong><div style="color:var(--muted);font-size:12px">REST API Reference &amp; Integration</div></div>
+    <nav class="nav">
+      <a href="/" class="btn secondary">Dashboard</a>
+      <a href="/app" class="btn">User Portal</a>
+    </nav>
+  </header>
+
+  <div class="card">
+    <h3 style="margin-top:0">1. Authentication</h3>
+    <p style="color:var(--muted)">Register or sign in to obtain a Bearer token, then pass it in the <code>Authorization: Bearer &lt;token&gt;</code> header (or <code>x-api-key</code>) for all protected endpoints.</p>
+    <div class="ep"><span class="method post">POST</span><code>/auth/register</code> — Create a user account</div>
+    <div class="ep"><span class="method post">POST</span><code>/auth/login</code> — Sign in and get Bearer token</div>
+<pre>curl -X POST https://YOUR_HOST/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"yourpassword"}'</pre>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">2. Core Endpoints</h3>
+    <div class="ep"><span class="method">GET</span><code>/sports/live?mode=all</code> — Multi-sport live, upcoming &amp; finished matches</div>
+    <div class="ep"><span class="method">GET</span><code>/fixtures/live</code> — Live football matches</div>
+    <div class="ep"><span class="method">GET</span><code>/fixtures/date/YYYY-MM-DD</code> — Fixtures by date</div>
+    <div class="ep"><span class="method">GET</span><code>/fixtures/:fixtureId/events</code> — Match timeline events (goals, cards, subs)</div>
+    <div class="ep"><span class="method">GET</span><code>/fixtures/:fixtureId/lineups</code> — Match lineups &amp; formations</div>
+    <div class="ep"><span class="method">GET</span><code>/fixtures/:fixtureId/statistics</code> — Match statistics</div>
+    <div class="ep"><span class="method">GET</span><code>/standings/:leagueId/:season</code> — League standings table</div>
+    <div class="ep"><span class="method">GET</span><code>/teams/:teamId</code> — Team profile &amp; stadium</div>
+    <div class="ep"><span class="method">GET</span><code>/predictions/today</code> — AI match predictions</div>
+    <div class="ep"><span class="method">GET</span><code>/news</code> — Latest football news</div>
+<pre>curl https://YOUR_HOST/sports/live?mode=live \
+  -H "Authorization: Bearer YOUR_TOKEN"</pre>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">3. Service Plans &amp; Pricing</h3>
+    <div id="plansGrid" class="plans"><div style="color:var(--muted)">Loading plans...</div></div>
+  </div>
+</div>
+<script>
+fetch('/plans').then(r=>r.json()).then(d=>{
+  const list=d.plans||[];
+  const el=document.getElementById('plansGrid');
+  if(!list.length){el.innerHTML='<div style="color:var(--muted)">No plans configured yet.</div>';return;}
+  el.innerHTML=list.map(p=>`
+    <div class="plan">
+      <h4>${p.name}</h4>
+      <div class="price">${p.price}</div>
+      <ul>${(p.features||[]).map(f=>`<li>${f}</li>`).join('')}</ul>
+    </div>
+  `).join('');
+}).catch(()=>{});
+</script>
+</body>
+</html>
