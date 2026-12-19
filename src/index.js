@@ -307,6 +307,7 @@ app.get(['/auth/admin/login', '/admin', '/admin/login', '/public/admin', '/publi
 });
 
 app.get(['/developer', '/developer.html'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'developer.html')));
+app.get(['/admin/marketplace', '/admin/marketplace.html'], (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'marketplace-admin.html')));
 
 app.get(['/app', '/web', '/login', '/register', '/public/user', '/public/user.html'], (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'user.html'));
@@ -592,6 +593,18 @@ app.delete('/admin/sports/events/:eventId', requirePermission('events.correct'),
 });
 
 app.use(PROTECTED_API_PREFIXES, requireApiToken);
+app.use('/predictions', async (req,res,next) => {
+  try {
+    if (['OWNER','ADMINISTRATOR','admin'].includes(String(req.auth?.role||''))) return next();
+    const userId=req.auth?.ownerUserId||req.auth?.sub;
+    if (!userId) return res.status(401).json({error:'AUTH_REQUIRED',message:'Sign in to access AI predictions.'});
+    await apiMarketplace.consumeAiPrediction(userId);
+    next();
+  } catch(error) {
+    const status=error.code==='AI_UPGRADE_REQUIRED'||error.code==='AI_PREDICTION_QUOTA_EXCEEDED'||error.code==='SUBSCRIPTION_INACTIVE'?403:error.code==='API_QUOTA_STORE_UNAVAILABLE'?503:500;
+    res.status(status).json({error:error.code||'AI_PREDICTION_ACCESS_FAILED',message:error.message,upgradeRequired:error.code==='AI_UPGRADE_REQUIRED'});
+  }
+});
 
 // ─── League ID Maps ───────────────────────────────────────────────────────────
 // API-Football leagueId → Football-Data.org competition code
