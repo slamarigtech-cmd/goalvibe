@@ -1,17 +1,18 @@
 'use strict';
 
 const sharedCache = require('./sharedCache');
-
-const CONFIG_KEY = 'goalvibe:providers:config:v1';
+const CONFIG_KEY = 'goalvibe:providers:config:v3';
 const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'youtube', 'worldcup26'];
+const DATA_PROVIDERS = PROVIDERS.filter((id) => !['youtube', 'worldcup26'].includes(id));
 
 function defaultConfig() {
   return {
+    mode: 'single',
     primary: 'sportscore',
-    backups: ['sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi'],
+    backups: [],
     providers: Object.fromEntries(PROVIDERS.map((id) => [id, {
-      enabled: !['youtube', 'worldcup26'].includes(id),
-      role: id === 'sportscore' ? 'primary' : ['sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi'].includes(id) ? 'backup' : 'standalone',
+      enabled: id === 'sportscore',
+      role: id === 'sportscore' ? 'primary' : 'disabled',
     }])),
     updatedAt: null,
   };
@@ -20,20 +21,18 @@ function defaultConfig() {
 function normalizeConfig(raw) {
   const defaults = defaultConfig();
   if (!raw || typeof raw !== 'object') return defaults;
-  const providers = { ...defaults.providers };
-  for (const id of PROVIDERS) {
-    if (raw.providers?.[id]) {
-      providers[id] = {
-        enabled: raw.providers[id].enabled !== false,
-        role: ['primary', 'backup', 'standalone', 'disabled'].includes(raw.providers[id].role) ? raw.providers[id].role : providers[id].role,
-      };
-    }
-  }
-  const primary = PROVIDERS.includes(raw.primary) ? raw.primary : defaults.primary;
-  const backups = Array.isArray(raw.backups)
-    ? [...new Set(raw.backups.filter((id) => PROVIDERS.includes(id)))]
-    : defaults.backups;
-  return { primary, backups, providers, updatedAt: raw.updatedAt || null };
+  const hasExplicitSelection = Object.prototype.hasOwnProperty.call(raw, 'primary');
+  const enabledProvider = DATA_PROVIDERS.find((id) => raw.providers?.[id]?.enabled === true);
+  const requested = hasExplicitSelection && raw.primary === null
+    ? null
+    : DATA_PROVIDERS.includes(raw.primary) && raw.providers?.[raw.primary]?.enabled !== false
+      ? raw.primary
+      : enabledProvider || (hasExplicitSelection ? null : defaults.primary);
+  const providers = Object.fromEntries(PROVIDERS.map((id) => [id, {
+    enabled: Boolean(requested) && id === requested && (raw.providers?.[id]?.enabled !== false),
+    role: Boolean(requested) && id === requested && (raw.providers?.[id]?.enabled !== false) ? 'primary' : 'disabled',
+  }]));
+  return { mode: 'single', primary: requested && providers[requested]?.enabled ? requested : null, backups: [], providers, updatedAt: raw.updatedAt || null };
 }
 
 function createProviderConfigStore({ load, save, appendAudit, persistent = () => sharedCache.isSharedConfigured() } = {}) {
@@ -57,60 +56,28 @@ function createProviderConfigStore({ load, save, appendAudit, persistent = () =>
       const current = await sharedCache.get('goalvibe:admin:audit:v1');
       return sharedCache.set('goalvibe:admin:audit:v1', [entry, ...(Array.isArray(current) ? current : [])].slice(0, 2000), 31536000, 31536000);
     });
-    const audited = await audit({ action:'providers.configuration_updated', targetType:'provider_config', targetId:next.primary, actor:'admin', before, after:next, createdAt:next.updatedAt });
+    const audited = await audit({ action:'providers.configuration_updated', targetType:'provider_config', targetId:next.primary || 'none', actor:'admin', before, after:next, createdAt:next.updatedAt });
     if (audited === false) throw Object.assign(new Error('Provider configuration audit record could not be persisted.'), { code:'AUDIT_WRITE_FAILED' });
     memoryConfig = next;
     return memoryConfig;
   }
 
   async function setProvider(providerId, patch = {}) {
-    if (!PROVIDERS.includes(providerId)) throw Object.assign(new Error('Unknown provider.'), { code: 'UNKNOWN_PROVIDER' });
-    const config = await getConfig();
-    const enabled = patch.enabled === undefined ? config.providers[providerId].enabled : patch.enabled === true;
-    let role = patch.role || config.providers[providerId].role;
-    if (!['primary', 'backup', 'standalone', 'disabled'].includes(role)) {
-      throw Object.assign(new Error('Invalid provider role.'), { code: 'INVALID_ROLE' });
-    }
-    if (!enabled && role === 'primary') role = 'disabled';
-    if (role === 'primary') {
-      const previousPrimary = config.primary;
-      config.primary = providerId;
-      config.providers[providerId] = { enabled, role: 'primary' };
-      for (const id of PROVIDERS) {
-        if (id !== providerId && config.providers[id].role === 'primary') {
-          config.providers[id].role = 'backup';
-          if (!config.backups.includes(id)) config.backups.unshift(id);
-        }
-      }
-      if (previousPrimary !== providerId && !config.backups.includes(previousPrimary)) {
-        config.backups.unshift(previousPrimary);
-      }
-    } else {
-      config.providers[providerId] = { enabled, role };
-    }
-    if (enabled && role === 'backup' && !config.backups.includes(providerId)) config.backups.push(providerId);
-    if (!enabled || role !== 'backup') config.backups = config.backups.filter((id) => id !== providerId);
-    if (providerId === config.primary && (!enabled || role !== 'primary')) {
-      const fallback = config.backups.find((id) => config.providers[id]?.enabled);
-      config.primary = fallback || 'sportscore';
-      config.providers[config.primary] = { enabled: true, role: 'primary' };
-      config.backups = config.backups.filter((id) => id !== config.primary);
-    }
-    return saveAndReturn(config);
+    if (!DATA_PROVIDERS.includes(providerId)) throw Object.assign(new Error('Unknown or non-feed provider.'), { code:'UNKNOWN_PROVIDER' });
+    const current = await getConfig();
+    const enable = patch.enabled === undefined ? true : patch.enabled === true;
+    const selected = enable ? providerId : (current.primary === providerId ? null : current.primary);
+    const next = defaultConfig();
+    for (const id of PROVIDERS) next.providers[id] = { enabled: false, role: 'disabled' };
+    next.primary = selected;
+    if (selected) next.providers[selected] = { enabled: true, role: 'primary' };
+    return saveAndReturn(next);
   }
 
   async function setOrder({ primary, backups }) {
-    if (!PROVIDERS.includes(primary)) throw Object.assign(new Error('Unknown primary provider.'), { code: 'UNKNOWN_PROVIDER' });
-    if (!Array.isArray(backups) || backups.some((id) => !PROVIDERS.includes(id))) throw Object.assign(new Error('Invalid backup provider list.'), { code: 'INVALID_BACKUPS' });
-    const config = await getConfig();
-    const ordered = [...new Set(backups.filter((id) => id !== primary))];
-    config.primary = primary;
-    config.backups = ordered;
-    for (const id of PROVIDERS) {
-      config.providers[id].role = id === primary ? 'primary' : ordered.includes(id) ? 'backup' : config.providers[id].role;
-      if (id === primary || ordered.includes(id)) config.providers[id].enabled = true;
-    }
-    return saveAndReturn(config);
+    if (!DATA_PROVIDERS.includes(primary)) throw Object.assign(new Error('Unknown primary provider.'), { code:'UNKNOWN_PROVIDER' });
+    if (!Array.isArray(backups) || backups.length !== 0) throw Object.assign(new Error('Backup providers are disabled. Select exactly one primary provider.'), { code:'BACKUPS_NOT_SUPPORTED' });
+    return setProvider(primary, { enabled: true });
   }
 
   async function isEnabled(providerId) {
@@ -122,11 +89,4 @@ function createProviderConfigStore({ load, save, appendAudit, persistent = () =>
 }
 
 const defaultStore = createProviderConfigStore();
-
-module.exports = {
-  ...defaultStore,
-  createProviderConfigStore,
-  defaultConfig,
-  normalizeConfig,
-  PROVIDERS,
-};
+module.exports = { ...defaultStore, createProviderConfigStore, defaultConfig, normalizeConfig, PROVIDERS };
