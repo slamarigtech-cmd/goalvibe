@@ -214,6 +214,14 @@ app.post('/auth/login', async (req, res) => {
   }
 });
 
+app.get(['/auth/admin/login', '/admin', '/admin/login'], (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
+});
+
+app.get(['/app', '/web', '/login', '/register'], (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'user.html'));
+});
+
 app.post('/auth/admin/login', (req, res) => {
   try {
     const result = authService.adminLogin(req.body || {});
