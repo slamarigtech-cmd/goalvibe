@@ -164,7 +164,7 @@ async function requireApiToken(req, res, next) {
     }
     if (req.auth.role === 'API_CLIENT') {
       const sport = String(req.path.split('/').filter(Boolean)[0] || '').toLowerCase();
-      if (req.auth.sports && !req.auth.sports.includes('*') && !req.auth.sports.includes(sport)) return res.status(403).json({ error:'api_sport_denied', message:'This sport is not included in the API key plan.', sport });
+      if (!req.path.startsWith('/capabilities') && req.auth.sports && !req.auth.sports.includes('*') && !req.auth.sports.includes(sport)) return res.status(403).json({ error:'api_sport_denied', message:'This sport is not included in the API key plan.', sport });
       const scope = requiredApiScope(req.path);
       if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
         return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
