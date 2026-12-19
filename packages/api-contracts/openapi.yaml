@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: GoalVibe API
+  version: 1.0.0
+servers:
+  - url: https://api.goalvibe.com.ng/api/v1
+paths:
+  /sports:
+    get:
+      summary: List supported sports
+      responses:
+        "200": { description: Supported sports }
+  /events/live:
+    get:
+      summary: List live events
+      parameters:
+        - in: query
+          name: sport
+          schema: { type: string }
+      responses:
+        "200": { description: Live events; empty when no verified live feed is available }
+  /events/fixtures:
+    get:
+      summary: List upcoming events
+      responses:
+        "200": { description: Fixtures }
+  /events/results:
+    get:
+      summary: List completed events
+      responses:
+        "200": { description: Results }
+  /events/{eventId}:
+    get:
+      summary: Get event details
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Event details }
+        "404": { description: Event not found }
+  /events/{eventId}/statistics:
+    get:
+      summary: Get sport-specific event statistics
+      responses:
+        "200": { description: Available statistics }
+  /competitions/{competitionId}/standings:
+    get:
+      summary: Get competition standings
+      responses:
+        "200": { description: Competition standings }
