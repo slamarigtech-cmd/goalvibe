@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default async function AthletePage({params}:{params:Promise<{slug:string}>}){const {slug}=await params;return <main className="container" style={{padding:"36px 0"}}><Link href="/">← GoalVibe</Link><h1>Athlete profile</h1><p className="muted">{slug}</p><div className="panel" style={{padding:22}}>Athlete profile and statistics will be loaded from the API.</div></main>}
