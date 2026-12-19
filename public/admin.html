@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071329">
+<title>GoalVibe | Web Admin</title>
+<style>
+:root{color-scheme:dark;--bg:#071329;--panel:#0d1d39;--panel2:#10264b;--line:#1b3964;--muted:#9cb1d0;--cyan:#28c8ff;--blue:#2877ff;--green:#22d38a;--red:#ff526d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 15% -10%,#143a78 0,transparent 38%),var(--bg);color:#f4f8ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+a{color:var(--cyan);text-decoration:none}
+.shell{max-width:1100px;margin:auto;padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0 22px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand strong{font-size:22px;letter-spacing:-.6px}
+.brand strong span{color:var(--cyan)}
+.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:1.2px;text-transform:uppercase}
+.nav{display:flex;gap:12px;align-items:center}
+.btn{background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:14px}
+.btn.secondary{background:var(--panel);border-color:var(--line);color:#dce9ff}
+.btn.danger{background:#4b1626;border-color:#8b263d;color:#ffd0d8}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:20px}
+.login-wrap{max-width:420px;margin:60px auto}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
+.field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:#fff;padding:10px 13px;font-size:14px;outline:none}
+.field input:focus{border-color:var(--cyan)}
+.msg{padding:10px 13px;border-radius:10px;font-size:13px;margin-bottom:14px;display:none}
+.msg.error{display:block;background:#3c1220;border:1px solid #8a243d;color:#ffb4c2}
+.msg.ok{display:block;background:#0c332f;border:1px solid #1e6b5a;color:#7af0c1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}
+.stat b{font-size:24px;display:block}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700}
+.pill.on{background:#0c332f;color:#7af0c1;border:1px solid #1e6b5a}
+.pill.off{background:#3c1220;color:#ffb4c2;border:1px solid #8a243d}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div><strong>Goal<span>Vibe</span> Admin</strong><small>Backend Control Panel</small></div>
+    </div>
+    <nav class="nav">
+      <a href="/" class="btn secondary">Live Sports Web</a>
+      <button id="logoutBtn" class="btn danger hidden" onclick="logout()">Sign Out</button>
+    </nav>
+  </header>
+
+  <section id="loginView" class="login-wrap card">
+    <h2 style="margin-top:0">Admin Sign In</h2>
+    <p style="color:var(--muted);font-size:13px;margin-top:-6px">Sign in with your configured admin credentials.</p>
+    <div id="loginMsg" class="msg"></div>
+    <form id="loginForm">
+      <div class="field">
+        <label for="email">Admin Email</label>
+        <input id="email" type="email" required placeholder="admin@goalvibe.app" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" required placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button id="loginBtn" type="submit" class="btn" style="width:100%">Sign In to Admin</button>
+    </form>
+  </section>
+
+  <section id="dashView" class="hidden">
+    <div class="grid">
+      <div class="stat"><b id="stHealth">--</b><span>API Status</span></div>
+      <div class="stat"><b id="stProviders">--</b><span>Configured Providers</span></div>
+      <div class="stat"><b id="stAdmin">--</b><span>Signed In As</span></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <h3 style="margin:0">Sports Data Providers</h3>
+        <button class="btn secondary" onclick="loadDashboard()">Refresh</button>
+      </div>
+      <div id="dashMsg" class="msg" style="margin-top:12px"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Type</th><th>Priority</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="providersBody">
+            <tr><td colspan="6" style="color:var(--muted)">Loading providers...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const TOKEN_KEY = 'gv_admin_token';
+const EMAIL_KEY = 'gv_admin_email';
+
+function getToken(){ return localStorage.getItem(TOKEN_KEY) || ''; }
+function showMsg(id, text, ok){
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg ' + (ok ? 'ok' : 'error');
+}
+function clearMsg(id){ const el = document.getElementById(id); el.className = 'msg'; el.textContent = ''; }
+
+function updateView(){
+  const token = getToken();
+  const loggedIn = Boolean(token);
+  document.getElementById('loginView').classList.toggle('hidden', loggedIn);
+  document.getElementById('dashView').classList.toggle('hidden', !loggedIn);
+  document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
+  if(loggedIn) loadDashboard();
+}
+
+function logout(){
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(EMAIL_KEY);
+  updateView();
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearMsg('loginMsg');
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/auth/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || data.error || 'Login failed');
+    localStorage.setItem(TOKEN_KEY, data.token);
+    localStorage.setItem(EMAIL_KEY, (data.user && data.user.email) || document.getElementById('email').value.trim());
+    updateView();
+  } catch (err) {
+    showMsg('loginMsg', err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function loadDashboard(){
+  clearMsg('dashMsg');
+  document.getElementById('stAdmin').textContent = localStorage.getItem(EMAIL_KEY) || 'Admin';
+  try {
+    const [hRes, pRes] = await Promise.all([
+      fetch('/health'),
+      fetch('/admin/providers', { headers: { Authorization: 'Bearer ' + getToken() } })
+    ]);
+    if (pRes.status === 401 || pRes.status === 403) {
+      logout();
+      showMsg('loginMsg', 'Session expired. Please sign in again.', false);
+      return;
+    }
+    const health = await hRes.json();
+    document.getElementById('stHealth').textContent = health.status || 'ok';
+    const pData = await pRes.json();
+    const list = Array.isArray(pData) ? pData : (pData.providers || []);
+    document.getElementById('stProviders').textContent = list.length;
+    const tbody = document.getElementById('providersBody');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">No providers found.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(p => `
+      <tr>
+        <td><code>${p.id || ''}</code></td>
+        <td>${p.name || p.id || ''}</td>
+        <td>${p.type || 'api'}</td>
+        <td>${p.priority ?? '-'}</td>
+        <td><span class="pill ${p.enabled !== false ? 'on' : 'off'}">${p.enabled !== false ? 'Enabled' : 'Disabled'}</span></td>
+        <td><button class="btn secondary" style="padding:5px 10px;font-size:12px" onclick="toggleProvider('${p.id}', ${p.enabled === false})">${p.enabled === false ? 'Enable' : 'Disable'}</button></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    showMsg('dashMsg', err.message, false);
+  }
+}
+
+async function toggleProvider(id, enable){
+  try {
+    const res = await fetch('/admin/providers/' + encodeURIComponent(id), {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + getToken()
+      },
+      body: JSON.stringify({ enabled: enable })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || data.error || 'Update failed');
+    showMsg('dashMsg', 'Provider updated.', true);
+    loadDashboard();
+  } catch (err) {
+    showMsg('dashMsg', err.message, false);
+  }
+}
+
+updateView();
+</script>
+</body>
+</html>
