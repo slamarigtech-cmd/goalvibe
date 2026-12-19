@@ -3,7 +3,7 @@
 ## User developer dashboard
 
 - Open `/developer` after signing in at `/app`.
-- The Free Developer plan is the default and permits one API key, 250 requests/day and 10 requests/minute for football resources.
+- The Free Developer plan is the default and permits one API key, 250 requests/day and 10 requests/minute across provider-supported sports.
 - API keys use the `gv_live_` prefix. Only a SHA-256 hash is stored; the full key is returned once at creation and cannot be retrieved later.
 - Users can list and revoke only their own keys.
 - API keys are sent as `x-api-key: gv_live_...` or as a Bearer token.
