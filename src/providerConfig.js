@@ -21,14 +21,18 @@ function defaultConfig() {
 function normalizeConfig(raw) {
   const defaults = defaultConfig();
   if (!raw || typeof raw !== 'object') return defaults;
-  const requested = DATA_PROVIDERS.includes(raw.primary) && raw.providers?.[raw.primary]?.enabled !== false
-    ? raw.primary
-    : DATA_PROVIDERS.find((id) => raw.providers?.[id]?.enabled === true) || defaults.primary;
+  const hasExplicitSelection = Object.prototype.hasOwnProperty.call(raw, 'primary');
+  const enabledProvider = DATA_PROVIDERS.find((id) => raw.providers?.[id]?.enabled === true);
+  const requested = hasExplicitSelection && raw.primary === null
+    ? null
+    : DATA_PROVIDERS.includes(raw.primary) && raw.providers?.[raw.primary]?.enabled !== false
+      ? raw.primary
+      : enabledProvider || (hasExplicitSelection ? null : defaults.primary);
   const providers = Object.fromEntries(PROVIDERS.map((id) => [id, {
-    enabled: id === requested && (raw.providers?.[id]?.enabled !== false),
-    role: id === requested && (raw.providers?.[id]?.enabled !== false) ? 'primary' : 'disabled',
+    enabled: Boolean(requested) && id === requested && (raw.providers?.[id]?.enabled !== false),
+    role: Boolean(requested) && id === requested && (raw.providers?.[id]?.enabled !== false) ? 'primary' : 'disabled',
   }]));
-  return { mode: 'single', primary: providers[requested].enabled ? requested : null, backups: [], providers, updatedAt: raw.updatedAt || null };
+  return { mode: 'single', primary: requested && providers[requested]?.enabled ? requested : null, backups: [], providers, updatedAt: raw.updatedAt || null };
 }
 
 function createProviderConfigStore({ load, save, appendAudit, persistent = () => sharedCache.isSharedConfigured() } = {}) {
