@@ -1,19 +1,5 @@
-re
-function requirePermission(permission) {
-  return async (req, res, next) => {
-    try {
-      req.auth = authService.authenticate(bearerToken(req));
-      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
-      if (!hasPermission(req.auth.role, permission)) {
-        return res.status(403).json({ error: 'permission_denied', message: 'The account does not have the required permission.', requiredPermission: permission });
-      }
-      next();
-    } catch (error) {
-      return res.status(401).json({ error: 'invalid_api_token', message: error.message });
-    }
-  };
-}
-quire('dotenv').config();
+require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
