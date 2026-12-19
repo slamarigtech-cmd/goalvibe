@@ -1,0 +1,147 @@
+'use strict';
+
+const axios = require('axios');
+const sportScore = require('./sportScoreService');
+const sportApi = require('./sportApiService');
+const espn = require('./espnService');
+const footballAdapters = require('./footballProviderAdapters');
+
+const API_FOOTBALL_KEY = process.env.API_FOOTBALL_KEY || '';
+const FOOTBALL_DATA_KEY = process.env.FOOTBALL_DATA_API_KEY || '';
+const apiFootball = axios.create({
+  baseURL:'https://v3.football.api-sports.io',
+  timeout:15000,
+  headers:{'x-apisports-key':API_FOOTBALL_KEY},
+});
+const footballData = axios.create({
+  baseURL:'https://api.football-data.org/v4',
+  timeout:15000,
+  headers:{'X-Auth-Token':FOOTBALL_DATA_KEY},
+});
+const sportsDb = axios.create({baseURL:'https://www.thesportsdb.com/api/v1/json/3',timeout:12000});
+
+const CAPABILITIES = Object.freeze({
+  sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],resourcesBySport:{football:['matches','match','team','standings','topscorers','player','bracket','tracker'],basketball:['matches','match','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],cricket:['matches','match','team','standings','topscorers','player','bracket','tracker'],tennis:['matches','match','team','standings','topscorers','player','bracket','tracker']},credentialRequired:false},
+  sportapi:{sports:['football','basketball','hockey'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head','plays'],resourcesBySport:{football:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head'],basketball:['matches','match','statistics','standings','leagues','teams','players','head-to-head'],hockey:['matches','match','events','plays','statistics','standings','leagues','teams','players','head-to-head']},credentialRequired:true},
+  espn:{sports:['football','basketball','tennis','cricket','rugby','baseball','hockey','american-football','volleyball','handball','motorsport','mma'],resources:['matches','match','events','lineups','statistics','squads','leaders','bracket'],resourcesBySport:{football:['matches','match','events','lineups','statistics','squads','leaders','bracket'],basketball:['matches','match'],tennis:['matches','match'],cricket:['matches','match'],rugby:['matches','match'],baseball:['matches','match'],hockey:['matches','match'],'american-football':['matches','match'],volleyball:['matches','match'],handball:['matches','match'],motorsport:['matches','match'],mma:['matches','match']},credentialRequired:false},
+  'api-football':{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','players','head-to-head'],credentialRequired:true},
+  highlightly:{sports:['football'],resources:['matches'],credentialRequired:true},
+  allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
+  'football-data':{sports:['football'],resources:['matches','match','standings','competitions','teams','scorers'],credentialRequired:true},
+  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},
+});
+
+function capabilityCatalog() {
+  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
+}
+function unsupported(provider,sport,resource) {
+  const error=new Error(`Selected provider "${provider}" does not support ${resource} for ${sport}. No other provider was queried.`);
+  error.code='UNSUPPORTED_CAPABILITY'; error.provider=provider; error.sport=sport; error.resource=resource; return error;
+}
+async function getData(provider,sport,resource,params={}) {
+  const id=String(provider||'').toLowerCase();
+  const sp=String(sport||'football').toLowerCase();
+  const cap=CAPABILITIES[id];
+  if(!cap) throw Object.assign(new Error('Unknown selected provider.'),{code:'UNKNOWN_PROVIDER'});
+  if(!cap.sports.includes(sp)||!(cap.resourcesBySport?.[sp]||cap.resources).includes(resource)) throw unsupported(id,sp,resource);
+  if(id==='sportscore') {
+    const slug=params.slug, matchId=params.id;
+    switch(resource) {
+      case 'matches': return sportScore.getMatches(sp,params.limit);
+      case 'match': return sportScore.getMatch(sp,matchId||slug,!matchId&&Boolean(slug));
+      case 'team': return sportScore.getTeam(sp,slug,params.limit);
+      case 'standings': return sportScore.getStandings(sp,slug);
+      case 'topscorers': return sportScore.getTopScorers(sp,slug,params.stat,params.limit);
+      case 'player': return sportScore.getPlayer(sp,slug);
+      case 'leaders': return sportScore.getLeaders(sp,slug,params.limit);
+      case 'team-leaders': return sportScore.getTeamLeaders(sp,slug,params.limit);
+      case 'bracket': return sportScore.getBracket(sp,slug);
+      case 'tracker': return sportScore.getTracker(sp,matchId);
+    }
+  }
+  if(id==='sportapi') {
+    if(resource==='matches') {
+      if(sp==='football') return {response:params.mode==='live'?await sportApi.getSportLiveEvents(sp):await sportApi.getFixturesByDate(params.date||new Date().toISOString().slice(0,10))};
+      const prefix=sp==='basketball'?'basketball':'hockey';
+      const path=params.mode==='live'?'/'+prefix+'/games/live':'/'+prefix+'/games/date/'+encodeURIComponent(params.date||new Date().toISOString().slice(0,10));
+      return await sportApi.requestSportApi(path,{...(params.league?{league:params.league}:{}),...(params.tz?{tz:params.tz}:{})});
+    }
+    if(resource==='standings') {
+      if(sp==='football') return {response:await sportApi.getSportStandings(sp,params.id||params.slug)};
+      const prefix=sp==='basketball'?'basketball':'hockey';
+      return sportApi.requestSportApi('/'+prefix+'/standings/'+encodeURIComponent(params.id||params.slug),{});
+    }
+    if(sp==='basketball'||sp==='hockey') {
+      const prefix=sp;
+      const routes={
+        match:'/'+prefix+'/games/'+encodeURIComponent(params.id),
+        statistics:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/stats',
+        events:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/events',
+        players:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/players',
+        plays:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/plays',
+        teams:'/'+prefix+'/teams/'+encodeURIComponent(params.id),
+        leagues:'/'+prefix+'/leagues',
+        'head-to-head':'/'+prefix+'/games/h2h/'+encodeURIComponent(params.homeId)+'/'+encodeURIComponent(params.awayId)
+      };
+      const path=routes[resource];
+      if(!path) throw unsupported(id,sp,resource);
+      return sportApi.requestSportApi(path,params);
+    }
+    const base='https://sportapi.ai/api';
+    const paths={match:`/fixtures/${encodeURIComponent(params.id)}`,events:`/fixtures/${encodeURIComponent(params.id)}/events`,lineups:`/fixtures/${encodeURIComponent(params.id)}/lineups`,statistics:`/fixtures/${encodeURIComponent(params.id)}/stats`,leagues:'/leagues',topscorers:`/leagues/${encodeURIComponent(params.id)}/topscorers`,teams:`/teams/${encodeURIComponent(params.id)}`,squads:`/teams/${encodeURIComponent(params.id)}/squad`,players:`/players/${encodeURIComponent(params.slug||params.id)}`,'head-to-head':`/fixtures/h2h/${encodeURIComponent(params.homeId)}/${encodeURIComponent(params.awayId)}`};
+    if(!process.env.SPORTAPI_KEY) throw Object.assign(new Error('SPORTAPI_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
+    const response=await axios.get(base+paths[resource],{headers:{'X-Api-Key':process.env.SPORTAPI_KEY},timeout:12000});
+    return response.data;
+  }
+  if(id==='espn') {
+    if(resource==='matches') return {response:params.league?await espn.getSportScoreboard(sp,params.league,params.date):sp==='football'?(params.date?await espn.getFixturesByDate(params.date):await espn.getLiveFixtures()):[]};
+    if(resource==='match'||resource==='events'||resource==='lineups'||resource==='statistics') {
+      const summary=params.league?await espn.getSportMatchSummary(sp,params.league,params.id):await espn.getMatchSummary(params.id);
+      if(!summary) throw Object.assign(new Error('ESPN match summary is unavailable.'),{code:'PROVIDER_DATA_UNAVAILABLE'});
+      if(resource==='match') return summary;
+      if(resource==='events') return {response:espn.extractEvents(summary)};
+      if(resource==='lineups') return {response:espn.extractLineups(summary)};
+      return {response:espn.extractStatistics(summary)};
+    }
+    if(resource==='squads') return {response:await espn.getTeamRoster(params.id)};
+    if(resource==='leaders') return {response:await espn.getLeagueLeaders(params.id)};
+    if(resource==='bracket') return {response:await espn.getLeagueBracket(params.id)};
+  }
+  if(id==='api-football') {
+    if(!API_FOOTBALL_KEY) throw Object.assign(new Error('API_FOOTBALL_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
+    const routes={matches:'/fixtures',match:'/fixtures',events:'/fixtures/events',lineups:'/fixtures/lineups',statistics:'/fixtures/statistics',standings:'/standings',leagues:'/leagues',topscorers:'/players/topscorers',teams:'/teams',players:'/players', 'head-to-head':'/fixtures/headtohead'};
+    const route=routes[resource]; const q={};
+    if(resource==='matches'&&params.date)q.date=params.date;
+    if(resource==='match'&&params.id)q.id=params.id;
+    if(['events','lineups','statistics'].includes(resource)&&params.id)q.fixture=params.id;
+    if(resource==='standings'){q.league=params.id;q.season=params.season||new Date().getFullYear();}
+    if(resource==='leagues'){q.season=params.season||new Date().getFullYear();}
+    if(resource==='topscorers'){q.league=params.id;q.season=params.season||new Date().getFullYear();}
+    if(resource==='teams')q.id=params.id;
+    if(resource==='players'){q.id=params.id;q.team=params.team;q.season=params.season||new Date().getFullYear();}
+    if(resource==='head-to-head')q.h2h=`${params.homeId}-${params.awayId}`;
+    const response=await apiFootball.get(route,{params:q});
+    if(response.data?.errors&&Object.keys(response.data.errors).length) throw Object.assign(new Error('API-Football rejected the request.'),{code:'PROVIDER_REQUEST_REJECTED',details:response.data.errors});
+    return response.data;
+  }
+  if(id==='football-data') {
+    if(!FOOTBALL_DATA_KEY) throw Object.assign(new Error('FOOTBALL_DATA_API_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
+    const routes={matches:'/matches',match:`/matches/${encodeURIComponent(params.id)}`,standings:`/competitions/${encodeURIComponent(params.id)}/standings`,competitions:'/competitions',teams:`/teams/${encodeURIComponent(params.id)}`,scorers:`/competitions/${encodeURIComponent(params.id)}/scorers`};
+    const response=await footballData.get(routes[resource],{params:resource==='matches'&&params.date?{dateFrom:params.date,dateTo:params.date}:{}});
+    return response.data;
+  }
+  if(id==='thesportsdb') {
+    const routes={matches:'/eventsday.php',teams:'/lookupteam.php',players:'/lookupplayer.php',leagues:'/all_leagues.php'};
+    const paramsByResource={matches:{d:params.date||new Date().toISOString().slice(0,10),s:'Soccer'},teams:{id:params.id},players:{id:params.id},leagues:{}};
+    const response=await sportsDb.get(routes[resource],{params:paramsByResource[resource]});
+    return response.data;
+  }
+  if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};
+  if(id==='allsportsapi'&&resource==='matches') {
+    if(params.mode&&params.mode!=='live') throw unsupported(id,sp,resource);
+    return {response:await footballAdapters.getAllSportsLive()};
+  }
+  throw unsupported(id,sp,resource);
+}
+
+module.exports={CAPABILITIES,capabilityCatalog,getData};

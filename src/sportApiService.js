@@ -56,6 +56,12 @@ function normalizeFixture(item) {
   };
 }
 
+async function requestSportApi(path, params = {}) {
+  requireProviderKey();
+  const response = await client.get(path, { params });
+  return response.data;
+}
+
 async function getFixturesByDate(date) {
   requireProviderKey();
   const response = await client.get(`/fixtures/date/${encodeURIComponent(date)}`);
@@ -95,4 +101,5 @@ module.exports = {
   getSportStandings,
   getFixturesByDate,
   normalizeFixture,
+  requestSportApi,
 };

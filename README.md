@@ -54,3 +54,8 @@ Backend and provider secrets must be configured in the hosting secret manager. N
 The new web and worker areas are scaffolding, not a finished production service. The existing API has not yet been migrated to Prisma/PostgreSQL, all sport-specific providers have not been implemented, and the admin UI must not be exposed as a production control panel until authentication, MFA, RBAC and server-side audit enforcement are connected.
 
 See the implementation plan for the staged rollout, provider capability requirements, data model and release gates.
+
+
+## Provider data API
+
+GoalVibe exposes selected-provider data endpoints under `/sports/data`. See [Provider Data Coverage](docs/PROVIDER_DATA_COVERAGE.md) for supported sports/resources, request examples, and explicit unsupported-capability behavior. Admin single-provider mode is enforced for these endpoints; they never combine data from a second provider.

@@ -170,4 +170,69 @@ async function getFootballFixtures(date, status, limit = 100) {
   fixtureResponseCache.set(cacheKey, { matches: normalized, expiresAt: Date.now() + FIXTURE_CACHE_TTL_MS });
   return normalized;
 }
-module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
+
+const SPORT_SCORE_WIDGETS = Object.freeze({
+  football: ['matches','match','team','standings','topscorers','player','bracket','tracker'],
+  basketball: ['matches','match','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],
+  cricket: ['matches','match','team','standings','topscorers','player','bracket','tracker'],
+  tennis: ['matches','match','team','standings','topscorers','player','bracket','tracker'],
+});
+
+async function getWidget(widget, params = {}) {
+  const allowed = ['matches','match','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'];
+  if (!allowed.includes(widget)) throw Object.assign(new Error('Unsupported SportScore widget.'), { code:'UNSUPPORTED_CAPABILITY' });
+  const sport = String(params.sport || 'football').toLowerCase();
+  if (!SPORT_SCORE_WIDGETS[sport]?.includes(widget)) {
+    throw Object.assign(new Error('SportScore does not advertise this widget for the selected sport.'), { code:'UNSUPPORTED_CAPABILITY', provider:'sportscore', sport, capability:widget });
+  }
+  const query = { ...params, sport, src:'goalvibe' };
+  delete query.sportPath;
+  const response = await client.get(`/api/widget/${widget}/`, { params:query });
+  const payload = response.data;
+  if (!payload || typeof payload !== 'object') throw Object.assign(new Error('SportScore returned an invalid JSON payload.'), { code:'INVALID_PROVIDER_RESPONSE' });
+  return payload;
+}
+
+async function getMatches(sport = 'football', limit = 50) {
+  return getWidget('matches', { sport, limit:Math.min(50,Math.max(1,Number(limit)||50)) });
+}
+async function getMatch(sport, idOrSlug, bySlug = false) {
+  const value = String(idOrSlug || '').trim();
+  if (!value) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('match', { sport, ...(bySlug ? { slug:value } : { id:value }) });
+}
+async function getTeam(sport, slug, limit = 10) {
+  if (!slug) throw Object.assign(new Error('A team slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('team', { sport, slug, limit:Math.min(30,Math.max(1,Number(limit)||10)) });
+}
+async function getStandings(sport, slug) {
+  if (!slug) throw Object.assign(new Error('A competition slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('standings', { sport, slug });
+}
+async function getTopScorers(sport, slug, stat = 'goals', limit = 20) {
+  if (!slug) throw Object.assign(new Error('A competition slug is required.'), { code:'INVALID_ARGUMENT' });
+  if (!['goals','assists'].includes(stat)) throw Object.assign(new Error('stat must be goals or assists.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('topscorers', { sport, slug, stat, limit:Math.min(50,Math.max(1,Number(limit)||20)) });
+}
+async function getPlayer(sport, slug) {
+  if (!slug) throw Object.assign(new Error('A player slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('player', { sport, slug });
+}
+async function getLeaders(sport, slug, limit = 20) {
+  if (!slug) throw Object.assign(new Error('A competition slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('leaders', { sport, slug, limit:Math.min(30,Math.max(1,Number(limit)||20)) });
+}
+async function getTeamLeaders(sport, slug, limit = 20) {
+  if (!slug) throw Object.assign(new Error('A competition slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('team-leaders', { sport, slug, limit:Math.min(40,Math.max(1,Number(limit)||20)) });
+}
+async function getBracket(sport, slug) {
+  if (!slug) throw Object.assign(new Error('A competition slug is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('bracket', { sport, slug });
+}
+async function getTracker(sport, id) {
+  if (!id) throw Object.assign(new Error('A match id is required.'), { code:'INVALID_ARGUMENT' });
+  return getWidget('tracker', { sport, id });
+}
+
+module.exports = { SPORT_SCORE_BASE_URL, SPORT_SCORE_WIDGETS, getWidget, getMatches, getMatch, getTeam, getStandings, getTopScorers, getPlayer, getLeaders, getTeamLeaders, getBracket, getTracker, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
