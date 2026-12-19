@@ -2915,7 +2915,7 @@ async function handleSportsLive(req, res) {
   const mode = String(req.query.mode || 'all').toLowerCase();
   const requestedDate = typeof req.query.date === 'string' ? req.query.date : undefined;
   if (!['all', 'live', 'upcoming', 'results'].includes(mode)) return res.status(400).json({ error:'invalid_mode', allowed:['all','live','upcoming','results'] });
-  if (requestedDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)) return res.status(400).json({ error:'invalid_date', message:'date must use YYYY-MM-DD.' });
+  if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) return res.status(400).json({ error:'invalid_date', message:'date must use YYYY-MM-DD.' });
   const state = await providerConfig.getConfig();
   const providerId = state.primary;
   if (!providerId || state.providers?.[providerId]?.enabled !== true) {
