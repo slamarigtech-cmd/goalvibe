@@ -35,8 +35,10 @@ function scoreValue(value, side) {
     if (direct !== undefined && direct !== null && direct !== '') return String(direct);
   }
   if (typeof value === 'string') {
-    const parsed = value.trim().match(/^(\\d+)\\s*[-:]\\s*(\\d+)$/);
-    if (parsed) return side === 'home' ? parsed[1] : parsed[2];
+    const parts = value.trim().split(/[-:]/).map((part) => part.trim());
+    if (parts.length === 2 && parts.every((part) => part !== '' && Number.isFinite(Number(part)))) {
+      return side === 'home' ? parts[0] : parts[1];
+    }
   }
   return null;
 }
