@@ -196,10 +196,10 @@ async function getWidget(widget, params = {}) {
 async function getMatches(sport = 'football', limit = 50) {
   return getWidget('matches', { sport, limit:Math.min(50,Math.max(1,Number(limit)||50)) });
 }
-async function getMatch(sport, idOrSlug) {
+async function getMatch(sport, idOrSlug, bySlug = false) {
   const value = String(idOrSlug || '').trim();
   if (!value) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
-  return getWidget('match', { sport, ...( /^[a-z0-9_-]+$/i.test(value) ? { id:value } : { slug:value } ) });
+  return getWidget('match', { sport, ...(bySlug ? { slug:value } : { id:value }) });
 }
 async function getTeam(sport, slug, limit = 10) {
   if (!slug) throw Object.assign(new Error('A team slug is required.'), { code:'INVALID_ARGUMENT' });
