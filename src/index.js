@@ -109,8 +109,20 @@ const youtubeClient = axios.create({
 });
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
+
+function authRateLimit(maxAttempts) {
+  return async (req,res,next) => {
+    const ipHash=crypto.createHash('sha256').update(String(req.ip||req.socket?.remoteAddress||'unknown')).digest('hex').slice(0,32);
+    const key='goalvibe:auth-rate:'+req.path.replace(/[^a-z0-9]/gi,'_')+':'+ipHash;
+    const count=await sharedCache.increment(key,900);
+    if(count===null)return res.status(503).json({error:'AUTH_RATE_LIMIT_UNAVAILABLE',message:'Authentication rate limiting is unavailable. Try again later.'});
+    if(count>maxAttempts)return res.status(429).json({error:'AUTH_RATE_LIMITED',message:'Too many authentication attempts. Wait 15 minutes and try again.'});
+    next();
+  };
+}
 
 function bearerToken(req) {
   const authorization = String(req.get('authorization') || '');
@@ -253,7 +265,7 @@ app.use(async (req, res, next) => {
   next();
 });
 
-app.post('/auth/register', async (req, res) => {
+app.post('/auth/register', authRateLimit(5), async (req, res) => {
   try {
     const result = await authService.register(req.body || {});
     res.status(201).json({ ...result, tokenType: 'Bearer' });
@@ -265,7 +277,7 @@ app.post('/auth/register', async (req, res) => {
   }
 });
 
-app.post('/auth/login', async (req, res) => {
+app.post('/auth/login', authRateLimit(10), async (req, res) => {
   try {
     const result = await authService.login(req.body || {});
     res.json({ ...result, tokenType: 'Bearer' });
@@ -323,7 +335,7 @@ app.delete('/admin/plans/:id', requireAdmin, (req, res) => {
   res.json({ plans: servicePlans });
 });
 
-app.post('/auth/admin/login', async (req, res) => {
+app.post('/auth/admin/login', authRateLimit(5), async (req, res) => {
   try {
     const result = await authService.adminLogin(req.body || {});
     res.json(result);
