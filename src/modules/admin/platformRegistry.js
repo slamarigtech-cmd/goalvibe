@@ -59,7 +59,7 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
   if(type==='users'){const rows=Object.values(await read(type)).filter(u=>u&&(!q||String(u.email).toLowerCase().includes(String(q).toLowerCase()))&&(!status||String(u.status||'active')===status));return{items:rows.slice(Math.max(0,offset),Math.max(0,offset)+Math.min(200,Math.max(1,Number(limit)||100))).map(safeRecord),total:rows.length};}
   if(!PLATFORM_TYPES.has(type))fail('UNKNOWN_REGISTRY','Unknown management registry.');
   const rows=(await read(type)).filter(r=>(!q||[r.name,r.domain,r.packageId].some(v=>String(v||'').toLowerCase().includes(String(q).toLowerCase())))&&(!status||r.status===status));
-  return{items:rows.slice(Math.max(0,offset),Math.max(0,offset)+Math.min(200,Math.max(1,Number(limit)||100))),total:rows.length};
+  return{items:rows.slice(Math.max(0,offset),Math.max(0,offset)+Math.min(200,Math.max(1,Number(limit)||100))).map(safeRecord),total:rows.length};
  }
  async function authenticateApiClient(secret){
   if(!secret||typeof secret!=='string')return null;
