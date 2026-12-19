@@ -1,0 +1,1 @@
+Cricket adapter: competitions, fixtures, innings, runs, wickets, overs, batter/bowler statistics and match status.
