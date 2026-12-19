@@ -383,6 +383,12 @@ for (const type of ['users','applications','websites','api_clients']) {
   try{res.json(await platformRegistry.remove(type,req.params.id,req.auth||{}));}catch(e){registryError(res,e);}
  });
 }
+app.get('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
+ try{res.json({sessions:await authService.listSessions(req.params.id)});}catch(e){registryError(res,e);}
+});
+app.delete('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
+ try{res.json(await authService.revokeUserSessions(req.params.id));}catch(e){registryError(res,e);}
+});
 app.get('/me',requirePermission('profile.read'),async(req,res)=>{
  try{res.json({user:await platformRegistry.selfProfile(req.auth.sub)});}catch(e){registryError(res,e);}
 });
