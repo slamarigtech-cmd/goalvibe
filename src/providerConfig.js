@@ -2,16 +2,17 @@
 
 const sharedCache = require('./sharedCache');
 
-const CONFIG_KEY = 'goalvibe:providers:config:v1';
+// v2 starts with SportScore as the only enabled provider; old multi-provider settings are not carried forward.
+const CONFIG_KEY = 'goalvibe:providers:config:v2';
 const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'youtube', 'worldcup26'];
 
 function defaultConfig() {
   return {
     primary: 'sportscore',
-    backups: ['sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi'],
+    backups: [],
     providers: Object.fromEntries(PROVIDERS.map((id) => [id, {
-      enabled: !['youtube', 'worldcup26'].includes(id),
-      role: id === 'sportscore' ? 'primary' : ['sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi'].includes(id) ? 'backup' : 'standalone',
+      enabled: id === 'sportscore',
+      role: id === 'sportscore' ? 'primary' : 'disabled',
     }])),
     updatedAt: null,
   };
