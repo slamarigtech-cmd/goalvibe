@@ -461,7 +461,7 @@ app.put('/admin/providers/order', requirePermission('providers.manage'), async (
     });
     res.json(config);
   } catch (error) {
-    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS', 'BACKUPS_NOT_SUPPORTED'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
   }
 });
 
@@ -473,7 +473,7 @@ app.put('/admin/providers/:providerId', requirePermission('providers.manage'), a
     });
     res.json(config);
   } catch (error) {
-    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
   }
 });
 
@@ -2923,7 +2923,8 @@ async function handleSportsLive(req, res) {
   }
   const providerNames = { sportscore:'sportscore.com', sportapi:'sportapi.ai', espn:'espn', 'api-football':'api-football', highlightly:'highlightly', allsportsapi:'allsportsapi', 'football-data':'football-data.org', thesportsdb:'thesportsdb' };
   const source = providerNames[providerId] || providerId;
-  const dates = requestedDate ? [requestedDate] : Array.from({length:8},(_,offset)=>new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+offset-1)).toISOString().slice(0,10));
+  const todayUtc = new Date().toISOString().slice(0,10);
+  const dates = requestedDate ? [requestedDate] : providerId === 'allsportsapi' ? [todayUtc] : Array.from({length:8},(_,offset)=>new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+offset-1)).toISOString().slice(0,10));
   const cacheKey = 'sports_single_' + providerId + '_' + mode + '_' + (requestedDate || 'rolling-8-days');
   const cached = getCached(cacheKey);
   if (cached) return res.json(cached);
@@ -3004,7 +3005,7 @@ async function handleSportsLive(req, res) {
     const response = mode === 'all' ? events : filterSportsEvents(events, mode, requestedDate);
     const counts = { live:events.filter(e=>e.isLive).length, upcoming:events.filter(e=>e.isUpcoming).length, results:events.filter(e=>e.isFinished).length };
     const payload = { response, count:response.length, counts, mode, updatedAt:new Date().toISOString(), sources:[source], providerPriority:[source], providerMode:'single', selectedProvider:providerId, attribution:providerId==='sportscore'?{sportScore:'Powered by SportScore',url:'https://sportscore.com/'}:undefined };
-    setCache(cacheKey,payload,providerId==='api-football'||providerId==='sportapi'?60:180);
+    setCache(cacheKey,payload,providerId==='api-football'||providerId==='sportapi'?300:180);
     res.set('Cache-Control','public, max-age=30, stale-while-revalidate=30');
     return res.json(payload);
   } catch (error) {
