@@ -1,0 +1,1 @@
+Adapters for rugby, volleyball, handball, American football, motorsport and other sports. Each adapter declares explicit capabilities and its own scoring model.
