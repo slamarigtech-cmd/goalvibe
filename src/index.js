@@ -2913,159 +2913,38 @@ const MULTI_SPORT_FEEDS = [
 
 async function handleSportsLive(req, res) {
   const mode = String(req.query.mode || 'all').toLowerCase();
-  const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
-    return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
-  }
-  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
-    return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
-  }
-
-  const cacheKey = `sports_live_${mode}_${date || 'today'}`;
-  const cached = null;
-
+  const requestedDate = typeof req.query.date === 'string' ? req.query.date : undefined;
+  if (!['all', 'live', 'upcoming', 'results'].includes(mode)) return res.status(400).json({ error: 'invalid_mode', allowed: ['all', 'live', 'upcoming', 'results'] });
+  if (requestedDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)) return res.status(400).json({ error: 'invalid_date', message: 'date must use YYYY-MM-DD.' });
+  const cacheKey = 'sports_score_only_' + mode + '_' + (requestedDate || 'rolling-8-days');
+  const cached = getCached(cacheKey);
+  if (cached) return res.json(cached);
   try {
     const providerState = await providerConfig.getConfig();
-    const isOn = (id) => providerState.providers?.[id]?.enabled !== false;
-    const feeds = isOn('espn') ? MULTI_SPORT_FEEDS.map(async (feed) => {
-      const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
-      try {
-        const response = await axios.get(url, {
-          timeout: 6000,
-          params: date ? { dates: date.replace(/-/g, '') } : undefined,
-        });
-        return (response.data?.events || [])
-          .map((event) => normalizeScoreboardEvent(event, feed))
-          .filter(Boolean);
-      } catch (error) {
-        const status = error.response?.status;
-        // ESPN returns 400/404 for unsupported league slugs. They are expected
-        // coverage gaps, not service failures; avoid flooding production logs.
-        if (![400, 404].includes(status)) {
-          console.warn(`[sports/live] ESPN ${feed.path} unavailable: ${status || 'network'} ${error.message}`);
-        }
-        return [];
-      }
-    }) : [];
-
-    const targetDate = date || new Date().toISOString().slice(0, 10);
-    const providerFeeds = [
-      (async () => {
-        if (!isOn('sportscore')) return [];
-        try {
-          const matches = await sportScoreService.getFootballMatches(50);
-          return matches.filter((event) => !date || event.date.slice(0, 10) === date);
-        } catch (error) {
-          console.warn(`[sports/live] SportScore unavailable: ${error.message}`);
-          return [];
-        }
-      })(),
-      (async () => {
-        if (!isOn('sportapi') || !process.env.SPORTAPI_KEY) return [];
-        try {
-          // Cache this provider response for two minutes: its free tier is quota-limited.
-          const providerCacheKey = `sportapi_football_${targetDate}`;
-          const cachedProvider = getCached(providerCacheKey);
-          if (cachedProvider) return cachedProvider;
-          const events = await sportApiService.getSportFixtures('football', targetDate);
-          setCache(providerCacheKey, events, 120);
-          return events;
-        } catch (error) {
-          console.warn(`[sports/live] SportAPI.ai unavailable: ${error.message}`);
-          return [];
-        }
-      })(),
-    ];
-
-    // Provider precedence: SportScore is the primary football feed; ESPN is the first backup; SportAPI.ai is the final configured football fallback.
-    // ESPN's non-football feeds are still included so the all-sports screen retains broad coverage.
-    const extraFootballFeeds = [
-      (async () => {
-        if (!isOn('highlightly')) return [];
-        try {
-          const events = await footballProviderAdapters.getHighlightlyFixtures(targetDate);
-          return events.map((event) => ({
-            sport: 'Football', league: event.league.name, date: event.fixture.date,
-            homeName: event.teams.home.name, awayName: event.teams.away.name,
-            homeScore: event.goals.home, awayScore: event.goals.away,
-            statusShort: event.fixture.status.short, isLive: event.isLive,
-            isFinished: event.isFinished, isUpcoming: event.isUpcoming,
-            source: 'highlightly', fixture: event.fixture, teams: event.teams,
-          }));
-        } catch (error) {
-          if (![400, 404, 401, 403].includes(error.response?.status)) console.warn('[sports/live] Highlightly unavailable:', error.message);
-          return [];
-        }
-      })(),
-      (async () => {
-        if (!isOn('allsportsapi')) return [];
-        try {
-          const events = await footballProviderAdapters.getAllSportsLive();
-          return events.map((event) => ({
-            sport: 'Football', league: event.league.name, date: event.fixture.date,
-            homeName: event.teams.home.name, awayName: event.teams.away.name,
-            homeScore: event.goals.home, awayScore: event.goals.away,
-            statusShort: event.fixture.status.short, isLive: event.isLive,
-            isFinished: event.isFinished, isUpcoming: event.isUpcoming,
-            source: 'allsportsapi', fixture: event.fixture, teams: event.teams,
-          }));
-        } catch (error) {
-          if (![400, 404, 401, 403].includes(error.response?.status)) console.warn('[sports/live] AllSportsAPI unavailable:', error.message);
-          return [];
-        }
-      })(),
-    ];
-    const results = await Promise.all([
-      ...providerFeeds.slice(0, 1), // SportScore primary
-      ...feeds,                    // ESPN backup for football + other sports
-      ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
-      ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
-    ]);
-    const manualEvents = await manualSportsEventsStore.list({ date: targetDate });
-    // Manual admin corrections are intentionally first so they win deduplication against provider copies.
-    const all = [...manualEvents, ...results.flat()].map(normalizeSportsEventContract);
-    const scoped = date
-      ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
-      : all;
-
-    // Deduplicate cross-provider fixtures by normalized participants and kickoff date.
+    if (providerState.providers?.sportscore?.enabled !== true) return res.status(503).json({ error: 'SPORTSCORE_DISABLED', message: 'SportScore is disabled. This feed does not use alternative providers.', response: [], count: 0, counts: { live: 0, upcoming: 0, results: 0 }, sources: [], providerPriority: [] });
+    const today = new Date();
+    const dates = requestedDate ? [requestedDate] : Array.from({ length: 8 }, (_, offset) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset - 1)).toISOString().slice(0, 10));
+    const dayResults = await Promise.all(dates.map(async (day) => {
+      try { return await sportScoreService.getFootballFixtures(day, undefined, 100); }
+      catch (error) { console.warn('[sports/live] SportScore fixtures unavailable for ' + day + ': ' + error.message); return []; }
+    }));
+    const all = dayResults.flat().map((event) => normalizeSportsEventContract({ ...event, source: 'sportscore.com', sources: ['sportscore.com'] })).filter(Boolean);
     const seen = new Set();
-    const deduplicated = scoped.filter((event) => {
-      const key = [
-        String(event.homeName || '').trim().toLowerCase(),
-        String(event.awayName || '').trim().toLowerCase(),
-        String(event.date || '').slice(0, 10),
-      ].join('|');
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
+    const deduplicated = all.filter((event) => {
+      const key = [String(event.homeName || '').trim().toLowerCase(), String(event.awayName || '').trim().toLowerCase(), String(event.date || '').slice(0, 10)].join('|');
+      if (!event.homeName || !event.awayName || seen.has(key)) return false;
+      seen.add(key); return true;
     });
-
-    const response = mode === 'all'
-      ? deduplicated
-      : filterSportsEvents(deduplicated, mode);
-    const counts = {
-      live: deduplicated.filter((event) => event.isLive).length,
-      upcoming: deduplicated.filter((event) => event.isUpcoming).length,
-      results: deduplicated.filter((event) => event.isFinished).length,
-    };
-    const payload = {
-      response,
-      count: response.length,
-      counts,
-      mode,
-      updatedAt: new Date().toISOString(),
-      sources: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
-      providerPriority: ['sportscore.com', 'espn', ...(process.env.SPORTAPI_KEY ? ['sportapi.ai'] : [])],
-      attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' },
-      note: 'SportScore football data is attributed. Provider coverage and update frequency vary.',
-    };
-    setCache(cacheKey, payload, 60);
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=30');
+    const response = mode === 'all' ? deduplicated : filterSportsEvents(deduplicated, mode);
+    const counts = { live: deduplicated.filter((event) => event.isLive).length, upcoming: deduplicated.filter((event) => event.isUpcoming).length, results: deduplicated.filter((event) => event.isFinished).length };
+    const payload = { response, count: response.length, counts, mode, updatedAt: new Date().toISOString(), sources: ['sportscore.com'], providerPriority: ['sportscore.com'], providerMode: 'sportscore_only', attribution: { sportScore: 'Powered by SportScore', url: 'https://sportscore.com/' }, note: 'SportScore is the only enabled sports data provider. Fixtures are loaded by UTC date.' };
+    setCache(cacheKey, payload, 300);
+    await sharedCache.set('goalvibe:' + cacheKey, payload, 300, 600).catch(() => {});
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=240');
     return res.json(payload);
   } catch (err) {
-    console.error('[sports/live] Error:', err.message);
-    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from configured providers.' });
+    console.error('[sports/live] SportScore feed error:', err.message);
+    return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load football fixtures from SportScore.', provider: 'sportscore.com' });
   }
 }
 
@@ -3097,7 +2976,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 </head>
 <body><div class="shell">
 <header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Live<span>Sports</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/docs">API Docs</a><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a><span id="dashUserBadge" style="display:none;color:#7af0c1;font-weight:700"></span><button id="dashAuthBtn" onclick="openAuthModal()" style="background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign In / Register</button><button id="dashLogoutBtn" onclick="dashLogout()" style="display:none;background:#4b1626;border:1px solid #8b263d;color:#ffd0d8;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign Out</button></nav></header>
-<section class="hero"><div><div class="eyebrow">Scores • Fixtures • Results</div><h1>Every match. Every moment.</h1><p>Live sports data aggregated from ESPN, SportScore and configured SportAPI.ai feeds.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
+<section class="hero"><div><div class="eyebrow">Scores • Fixtures • Results</div><h1>Every match. Every moment.</h1><p>Live football fixtures and scores powered exclusively by SportScore.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
 <section class="stats"><div class="stat"><b id="liveCount">—</b><span>LIVE MATCHES</span></div><div class="stat"><b id="upcomingCount">—</b><span>UPCOMING</span></div><div class="stat"><b id="resultsCount">—</b><span>COMPLETED</span></div><div class="stat"><b id="totalCount">—</b><span>EVENTS LOADED</span></div></section>
 <div class="toolbar"><div class="tabs"><button class="active" data-mode="all">All</button><button data-mode="live">Live</button><button data-mode="upcoming">Upcoming</button><button data-mode="results">Results</button></div><input class="search" id="search" placeholder="Search teams, leagues or sports…" aria-label="Search matches"><button class="refresh" id="refresh">↻ Refresh</button></div>
 <div class="section-title"><h2 id="listTitle">All sports events</h2><span id="updated">Connecting to live feed…</span></div>
