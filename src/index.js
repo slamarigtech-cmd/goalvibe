@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
 const crypto = require('crypto');
+const path = require('path');
 const NodeCache = require('node-cache');
 const RSSParser = require('rss-parser');
 const espnService = require('./espnService');
@@ -2866,6 +2867,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
  document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(item=>item.classList.toggle('active',item===button));render();}));
  $('search').addEventListener('input',render);$('refresh').addEventListener('click',load);load();setInterval(load,60000);
 })();
+</script>
 <div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(4,10,22,.78);z-index:99;align-items:center;justify-content:center;padding:16px">
   <div style="background:#0d1d39;border:1px solid #1b3964;border-radius:16px;padding:22px;width:100%;max-width:400px;position:relative">
     <button onclick="closeAuthModal()" style="position:absolute;top:12px;right:14px;background:none;border:none;color:#9cb1d0;font-size:20px;cursor:pointer">&times;</button>
