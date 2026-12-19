@@ -214,11 +214,11 @@ app.post('/auth/login', async (req, res) => {
   }
 });
 
-app.get(['/auth/admin/login', '/admin', '/admin/login'], (req, res) => {
+app.get(['/auth/admin/login', '/admin', '/admin/login', '/public/admin', '/public/admin.html'], (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
 });
 
-app.get(['/app', '/web', '/login', '/register'], (req, res) => {
+app.get(['/app', '/web', '/login', '/register', '/public/user', '/public/user.html'], (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'user.html'));
 });
 
@@ -2844,7 +2844,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 </style>
 </head>
 <body><div class="shell">
-<header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Goal<span>Vibe</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a></nav></header>
+<header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Goal<span>Vibe</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a><span id="dashUserBadge" style="display:none;color:#7af0c1;font-weight:700"></span><button id="dashAuthBtn" onclick="openAuthModal()" style="background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign In / Register</button><button id="dashLogoutBtn" onclick="dashLogout()" style="display:none;background:#4b1626;border:1px solid #8b263d;color:#ffd0d8;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign Out</button></nav></header>
 <section class="hero"><div><div class="eyebrow">Scores • Fixtures • Results</div><h1>Every match. Every moment.</h1><p>Live sports data aggregated from ESPN, SportScore and configured SportAPI.ai feeds.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
 <section class="stats"><div class="stat"><b id="liveCount">—</b><span>LIVE MATCHES</span></div><div class="stat"><b id="upcomingCount">—</b><span>UPCOMING</span></div><div class="stat"><b id="resultsCount">—</b><span>COMPLETED</span></div><div class="stat"><b id="totalCount">—</b><span>EVENTS LOADED</span></div></section>
 <div class="toolbar"><div class="tabs"><button class="active" data-mode="all">All</button><button data-mode="live">Live</button><button data-mode="upcoming">Upcoming</button><button data-mode="results">Results</button></div><input class="search" id="search" placeholder="Search teams, leagues or sports…" aria-label="Search matches"><button class="refresh" id="refresh">↻ Refresh</button></div>
@@ -2866,7 +2866,64 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
  document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(item=>item.classList.toggle('active',item===button));render();}));
  $('search').addEventListener('input',render);$('refresh').addEventListener('click',load);load();setInterval(load,60000);
 })();
-</script></body></html>`);
+<div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(4,10,22,.78);z-index:99;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#0d1d39;border:1px solid #1b3964;border-radius:16px;padding:22px;width:100%;max-width:400px;position:relative">
+    <button onclick="closeAuthModal()" style="position:absolute;top:12px;right:14px;background:none;border:none;color:#9cb1d0;font-size:20px;cursor:pointer">&times;</button>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button id="mTabLogin" onclick="setDashAuthMode('login')" style="flex:1;padding:8px;border-radius:9px;border:1px solid #258bdf;background:linear-gradient(120deg,#1558bc,#087eb6);color:#fff;font-weight:700;cursor:pointer">Sign In</button>
+      <button id="mTabReg" onclick="setDashAuthMode('register')" style="flex:1;padding:8px;border-radius:9px;border:1px solid #1b3964;background:#071329;color:#9cb1d0;font-weight:700;cursor:pointer">Register</button>
+    </div>
+    <div id="mAuthMsg" style="display:none;padding:9px 12px;border-radius:9px;font-size:13px;margin-bottom:12px"></div>
+    <form id="mAuthForm">
+      <div id="mNameWrap" style="display:none;margin-bottom:11px"><label style="display:block;font-size:12px;color:#9cb1d0;margin-bottom:4px">Name</label><input id="mName" type="text" placeholder="Your name" style="width:100%;background:#071329;border:1px solid #1b3964;border-radius:9px;color:#fff;padding:9px 12px;outline:none"></div>
+      <div style="margin-bottom:11px"><label style="display:block;font-size:12px;color:#9cb1d0;margin-bottom:4px">Email</label><input id="mEmail" type="email" required placeholder="you@example.com" style="width:100%;background:#071329;border:1px solid #1b3964;border-radius:9px;color:#fff;padding:9px 12px;outline:none"></div>
+      <div style="margin-bottom:14px"><label style="display:block;font-size:12px;color:#9cb1d0;margin-bottom:4px">Password</label><input id="mPass" type="password" required placeholder="••••••••" style="width:100%;background:#071329;border:1px solid #1b3964;border-radius:9px;color:#fff;padding:9px 12px;outline:none"></div>
+      <button id="mSubmit" type="submit" style="width:100%;padding:10px;border-radius:10px;border:1px solid #258bdf;background:linear-gradient(120deg,#1558bc,#087eb6);color:#fff;font-weight:700;cursor:pointer">Sign In</button>
+    </form>
+  </div>
+</div>
+<script>
+let dashAuthMode='login';
+function openAuthModal(){document.getElementById('authModal').style.display='flex';}
+function closeAuthModal(){document.getElementById('authModal').style.display='none';}
+function setDashAuthMode(m){
+  dashAuthMode=m;
+  document.getElementById('mNameWrap').style.display=m==='register'?'block':'none';
+  document.getElementById('mSubmit').textContent=m==='login'?'Sign In':'Create Account';
+  document.getElementById('mTabLogin').style.background=m==='login'?'linear-gradient(120deg,#1558bc,#087eb6)':'#071329';
+  document.getElementById('mTabLogin').style.color=m==='login'?'#fff':'#9cb1d0';
+  document.getElementById('mTabReg').style.background=m==='register'?'linear-gradient(120deg,#1558bc,#087eb6)':'#071329';
+  document.getElementById('mTabReg').style.color=m==='register'?'#fff':'#9cb1d0';
+  const msg=document.getElementById('mAuthMsg');msg.style.display='none';msg.textContent='';
+}
+function updateDashAuth(){
+  const t=localStorage.getItem('gv_user_token');
+  const e=localStorage.getItem('gv_user_email');
+  document.getElementById('dashAuthBtn').style.display=t?'none':'inline-block';
+  document.getElementById('dashLogoutBtn').style.display=t?'inline-block':'none';
+  const b=document.getElementById('dashUserBadge');
+  b.style.display=t?'inline':'none';
+  if(t)b.textContent=e||'Signed in';
+}
+function dashLogout(){localStorage.removeItem('gv_user_token');localStorage.removeItem('gv_user_email');updateDashAuth();}
+document.getElementById('mAuthForm').addEventListener('submit',async(ev)=>{
+  ev.preventDefault();
+  const msg=document.getElementById('mAuthMsg');
+  const ep=dashAuthMode==='login'?'/auth/login':'/auth/register';
+  const body={email:document.getElementById('mEmail').value.trim(),password:document.getElementById('mPass').value};
+  if(dashAuthMode==='register')body.name=document.getElementById('mName').value.trim();
+  try{
+    const r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.message||d.error||'Auth failed');
+    localStorage.setItem('gv_user_token',d.token);
+    localStorage.setItem('gv_user_email',(d.user&&d.user.email)||body.email);
+    updateDashAuth();closeAuthModal();
+  }catch(err){msg.textContent=err.message;msg.style.display='block';msg.style.background='#3c1220';msg.style.color='#ffb4c2';}
+});
+updateDashAuth();
+</script>
+</body></html>`);
 });
 // ─── AdMob app-ads.txt (IAB Verification) ──────────────────────────────────
 app.get('/app-ads.txt', (req, res) => {
