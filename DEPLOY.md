@@ -36,6 +36,9 @@ git push
    | `API_FOOTBALL_KEY` | Set this in your deployment environment from your provider account |
    | `YOUTUBE_API_KEY` | Optional; required for YouTube search |
    | `SPORTAPI_KEY` | Optional; required for SportAPI feeds |
+   | `AUTH_SECRET` | Required in production; signs user/admin API tokens |
+   | `ADMIN_EMAIL` | Admin login email |
+   | `ADMIN_PASSWORD` | Admin login password (or set `ADMIN_PASSWORD_HASH`) |
    | `GROQ_API_KEY` | Optional; enables Groq prediction enrichment |
    | `GEMINI_API_KEY` | Optional; enables Gemini prediction enrichment |
    | `FIREBASE_SERVICE_ACCOUNT_JSON` | Optional; backend push notifications |
@@ -64,6 +67,12 @@ to that provider with an increasing cooldown and uses ESPN for supported scorer,
 bracket, and league-catalog requests. Other endpoints report the rate limit and
 the fallbacks attempted when no verified substitute data is available. Provider
 configuration and cooldown state are available at `/providers/status`.
+
+User registration/login issues REST API tokens. App requests must send the token
+in `Authorization: Bearer <token>` or `X-API-Key: <token>`. Admins can enable,
+disable, and reorder providers through `/admin/providers` and
+`/admin/providers/order`; provider configuration is durable when Upstash Redis
+is configured.
 
 ## Step 3: Get Your Render URL
 
