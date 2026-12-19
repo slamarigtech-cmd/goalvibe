@@ -172,7 +172,7 @@ async function requireApiToken(req, res, next) {
     }
     next();
   } catch (error) {
-    res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
+    res.status(['API_QUOTA_EXCEEDED','API_RATE_LIMITED'] .includes(error.code) ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
   }
 }
 
@@ -232,7 +232,7 @@ app.use(async (req, res, next) => {
         req.apiClientAuthenticated = true;
       }
     } catch (error) {
-      return res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
+      return res.status(['API_QUOTA_EXCEEDED','API_RATE_LIMITED'].includes(error.code) ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
     }
   }
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
