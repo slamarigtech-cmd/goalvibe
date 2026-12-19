@@ -38,7 +38,7 @@ function validateEntity(type,input,existing={}){
   if(!['production','staging','development'].includes(record.environment))fail('INVALID_RECORD','Website environment is invalid.');
  }else if(type==='api_clients'){
   const scopes=Array.isArray(input.scopes??existing.scopes)?[...new Set((input.scopes??existing.scopes).map(x=>String(x).trim()).filter(Boolean))].slice(0,50):[];
-  if(scopes.some(x=>!/^[a-z][a-z0-9_.:-]{1,80}$/.test(x)))fail('INVALID_RECORD','API client scopes contain invalid values.');
+  if(scopes.some(x=>!allowedScopes.has(x)))fail('INVALID_RECORD','API client scopes contain unsupported values.');
   const quota=Number(input.dailyQuota??existing.dailyQuota??1000);if(!Number.isInteger(quota)||quota<1||quota>10000000)fail('INVALID_RECORD','Daily quota must be between 1 and 10,000,000.');
   Object.assign(record,{scopes,dailyQuota:quota,expiresAt:input.expiresAt??existing.expiresAt??null});
   if(record.expiresAt!==null&&(!Number.isFinite(Date.parse(record.expiresAt))||Date.parse(record.expiresAt)<=Date.now()))fail('INVALID_RECORD','API client expiry must be a future date.');
@@ -76,7 +76,7 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
  async function update(type,id,input,actor){
   if(type==='users'){
    const users=await read('users'),key=Object.keys(users).find(k=>users[k]?.id===id);if(!key)fail('RECORD_NOT_FOUND','User was not found.');
-   const before=users[key],role=input.role===undefined?before.role:normalizeRole(input.role);if(before.role==='OWNER'&&role!=='OWNER')fail('OWNER_PROTECTED','The owner role cannot be removed.');
+   const before=users[key],role=input.role===undefined?before.role:normalizeRole(input.role);if(before.role==='OWNER'&&actor?.role!=='OWNER')fail('OWNER_PROTECTED','Only the owner can modify the owner account.');if(role==='OWNER'&&actor?.role!=='OWNER')fail('OWNER_PROTECTED','Only the owner can assign the owner role.');
    const status=String(input.status??before.status??'active').toLowerCase();if(!['active','suspended','disabled'].includes(status))fail('INVALID_RECORD','User status is invalid.');
    const after={...before,role,status,updatedAt:new Date().toISOString()};users[key]=after;await write('users',users,'user.updated',id,actor,before,after);return safeRecord(after);
   }
