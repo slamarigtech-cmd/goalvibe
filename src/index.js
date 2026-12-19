@@ -417,11 +417,11 @@ app.get('/me',requirePermission('profile.read'),async(req,res)=>{
 app.patch('/me',requirePermission('profile.update'),async(req,res)=>{
  try{res.json({user:await platformRegistry.updateSelf(req.auth.sub,req.body||{})});}catch(e){registryError(res,e);}
 });
-\napp.get('/admin/providers', requireAdmin, async (req, res) => {
+\napp.get('/admin/providers', requirePermission('providers.read'), async (req, res) => {
   res.json(await providerConfig.getConfig());
 });
 
-app.post('/admin/providers', requireAdmin, async (req, res) => {
+app.post('/admin/providers', requirePermission('providers.manage'), async (req, res) => {
   try {
     const providerId = String(req.body?.providerId || req.body?.id || '').trim();
     const config = await providerConfig.setProvider(providerId, {
@@ -434,7 +434,7 @@ app.post('/admin/providers', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/admin/providers/order', requireAdmin, async (req, res) => {
+app.put('/admin/providers/order', requirePermission('providers.manage'), async (req, res) => {
   try {
     const config = await providerConfig.setOrder({
       primary: String(req.body?.primary || '').trim(),
@@ -446,7 +446,7 @@ app.put('/admin/providers/order', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
+app.put('/admin/providers/:providerId', requirePermission('providers.manage'), async (req, res) => {
   try {
     const config = await providerConfig.setProvider(req.params.providerId, {
       enabled: req.body?.enabled,
@@ -464,7 +464,7 @@ const { createManualSportsEventsStore } = require('./modules/sports/manualSports
 const manualSportsEventsStore = createManualSportsEventsStore();
 const moduleConfigStore = createModuleConfigStore();
 
-app.get('/admin/modules', requireAdmin, async (req, res) => {
+app.get('/admin/modules', requirePermission('settings.manage'), async (req, res) => {
   try {
     const config = await moduleConfigStore.getConfig();
     res.json({ catalog: moduleConfigStore.CATALOG, ...config });
@@ -473,7 +473,7 @@ app.get('/admin/modules', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/admin/modules/:moduleId', requireAdmin, async (req, res) => {
+app.put('/admin/modules/:moduleId', requirePermission('settings.manage'), async (req, res) => {
   try {
     const config = await moduleConfigStore.updateModule(req.params.moduleId, req.body || {}, req.auth || {});
     res.json({ catalog: moduleConfigStore.CATALOG, ...config });
@@ -485,7 +485,7 @@ app.put('/admin/modules/:moduleId', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/admin/audit-logs', requireAdmin, async (req, res) => {
+app.get('/admin/audit-logs', requirePermission('audit.read'), async (req, res) => {
   try {
     const logs = await moduleConfigStore.getAuditLogs(req.query.limit);
     res.json({ logs });
@@ -495,7 +495,7 @@ app.get('/admin/audit-logs', requireAdmin, async (req, res) => {
 });
 
 
-app.get('/admin/sports/events', requireAdmin, async (req, res) => {
+app.get('/admin/sports/events', requirePermission('events.read'), async (req, res) => {
   try {
     const events = await manualSportsEventsStore.list({
       sport: req.query.sport, date: req.query.date, mode: req.query.mode,
@@ -506,7 +506,7 @@ app.get('/admin/sports/events', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/admin/sports/events', requireAdmin, async (req, res) => {
+app.post('/admin/sports/events', requirePermission('events.correct'), async (req, res) => {
   try {
     const event = await manualSportsEventsStore.create(req.body || {}, req.auth || {});
     res.status(201).json({ event });
@@ -517,7 +517,7 @@ app.post('/admin/sports/events', requireAdmin, async (req, res) => {
   }
 });
 
-app.put('/admin/sports/events/:eventId', requireAdmin, async (req, res) => {
+app.put('/admin/sports/events/:eventId', requirePermission('events.correct'), async (req, res) => {
   try {
     const event = await manualSportsEventsStore.update(req.params.eventId, req.body || {}, req.auth || {});
     res.json({ event });
@@ -528,7 +528,7 @@ app.put('/admin/sports/events/:eventId', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/admin/sports/events/:eventId', requireAdmin, async (req, res) => {
+app.delete('/admin/sports/events/:eventId', requirePermission('events.correct'), async (req, res) => {
   try {
     res.json(await manualSportsEventsStore.remove(req.params.eventId, req.auth || {}));
   } catch (error) {
