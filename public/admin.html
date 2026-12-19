@@ -113,6 +113,31 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px
         </table>
       </div>
     </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Service Plans &amp; Pricing</h3>
+      <div class="row-flex" style="margin-bottom:14px">
+        <div class="field" style="flex:1;min-width:140px;margin-bottom:0">
+          <label for="planName">Plan Name</label>
+          <input id="planName" type="text" placeholder="Pro API">
+        </div>
+        <div class="field" style="flex:1;min-width:110px;margin-bottom:0">
+          <label for="planPrice">Service Fee / Price</label>
+          <input id="planPrice" type="text" placeholder="$29/mo">
+        </div>
+        <div class="field" style="flex:2;min-width:240px;margin-bottom:0">
+          <label for="planFeatures">Features (comma-separated)</label>
+          <input id="planFeatures" type="text" placeholder="All endpoints, All leagues &amp; cups, Live scores &amp; fixtures, Match events &amp; lineups, 1 API key">
+        </div>
+        <button class="btn" onclick="addPlan()">Add Plan</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Plan</th><th>Price</th><th>Features</th><th>Action</th></tr></thead>
+          <tbody id="plansBody"><tr><td colspan="4" style="color:var(--muted)">Loading plans...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -266,6 +291,62 @@ async function saveOrder(){
     showMsg('dashMsg', err.message, false);
   }
 }
+
+async function loadPlans(){
+  try {
+    const res = await fetch('/plans');
+    const data = await res.json();
+    const list = data.plans || [];
+    const tbody = document.getElementById('plansBody');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">No plans configured.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(p => `
+      <tr>
+        <td><strong>${p.name}</strong></td>
+        <td>${p.price}</td>
+        <td>${(p.features || []).join(', ')}</td>
+        <td><button class="btn danger" style="padding:5px 10px;font-size:12px" onclick="deletePlan('${p.id}')">Delete</button></td>
+      </tr>
+    `).join('');
+  } catch (_) {}
+}
+
+async function addPlan(){
+  try {
+    const name = document.getElementById('planName').value.trim();
+    const price = document.getElementById('planPrice').value.trim();
+    const features = document.getElementById('planFeatures').value.trim();
+    const res = await fetch('/admin/plans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() },
+      body: JSON.stringify({ name, price, features })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || data.error || 'Failed to add plan');
+    document.getElementById('planName').value = '';
+    document.getElementById('planPrice').value = '';
+    document.getElementById('planFeatures').value = '';
+    showMsg('dashMsg', 'Service plan saved.', true);
+    loadPlans();
+  } catch (err) {
+    showMsg('dashMsg', err.message, false);
+  }
+}
+
+async function deletePlan(id){
+  try {
+    await fetch('/admin/plans/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + getToken() }
+    });
+    loadPlans();
+  } catch (_) {}
+}
+
+const _origLoadDash = loadDashboard;
+loadDashboard = async function(){ await _origLoadDash(); await loadPlans(); };
 
 updateView();
 </script>
