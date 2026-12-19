@@ -118,6 +118,19 @@ function bearerToken(req) {
   return String(req.get('x-api-key') || '').trim();
 }
 
+function requiredApiScope(pathname) {
+  if (pathname.startsWith('/fixtures')) return 'fixtures.read';
+  if (pathname.startsWith('/teams')) return 'teams.read';
+  if (pathname.startsWith('/players')) return 'players.read';
+  if (pathname.includes('/standings')) return 'standings.read';
+  if (pathname.includes('/events')) return 'events.read';
+  if (pathname.includes('/statistics')) return 'statistics.read';
+  if (pathname.includes('/lineups')) return 'lineups.read';
+  if (pathname.startsWith('/news')) return 'news.read';
+  if (pathname.startsWith('/highlights')) return 'highlights.read';
+  return 'sports.read';
+}
+
 async function requireApiToken(req, res, next) {
   try {
     if (!req.apiClientAuthenticated) {
@@ -129,7 +142,7 @@ async function requireApiToken(req, res, next) {
       return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
     }
     if (req.auth.role === 'API_CLIENT') {
-      const scope = req.path.startsWith('/fixtures') ? 'fixtures.read' : req.path.startsWith('/teams') ? 'teams.read' : 'sports.read';
+      const scope = requiredApiScope(req.path);
       if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
         return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
       }
