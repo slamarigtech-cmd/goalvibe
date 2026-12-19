@@ -4,7 +4,7 @@ import {useCallback,useEffect,useMemo,useState} from "react";
 import {useParams} from "next/navigation";
 const API=(process.env.NEXT_PUBLIC_API_BASE_URL||"https://goalvibe.onrender.com").replace(/\/$/,"");
 type Row=Record<string,any>;
-const configs:Record<string,{title:string;permission:string;endpoint:string;fields:{key:string;label:string;type?:string;placeholder?:string}[]}>={
+const configs:Record<string,{title:string;permission:string;endpoint:string;fields:{key:string;label:string;type?:'text'|'email'|'password'|'number'|'datetime-local';placeholder?:string}[]}>={
  users:{title:"User & role management",permission:"users.manage",endpoint:"users",fields:[{key:"email",label:"Email",type:"email"},{key:"password",label:"Temporary password",type:"password"},{key:"role",label:"Role",placeholder:"USER"}]},
  applications:{title:"Application registry",permission:"applications.manage",endpoint:"applications",fields:[{key:"name",label:"Application name"},{key:"platform",label:"Platform",placeholder:"android"},{key:"packageId",label:"Package / bundle ID"},{key:"version",label:"Current version"},{key:"minimumVersion",label:"Minimum version"}]},
  websites:{title:"Website registry",permission:"websites.manage",endpoint:"websites",fields:[{key:"name",label:"Website name"},{key:"domain",label:"HTTPS domain"},{key:"environment",label:"Environment",placeholder:"production"},{key:"allowedOrigins",label:"Allowed HTTPS origins (comma-separated)"}]},
