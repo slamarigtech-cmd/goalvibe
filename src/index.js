@@ -353,6 +353,8 @@ app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
 
 
 const { createModuleConfigStore } = require('./modules/admin/moduleConfig');
+const { createManualSportsEventsStore } = require('./modules/sports/manualSportsEvents');
+const manualSportsEventsStore = createManualSportsEventsStore();
 const moduleConfigStore = createModuleConfigStore();
 
 app.get('/admin/modules', requireAdmin, async (req, res) => {
@@ -382,6 +384,50 @@ app.get('/admin/audit-logs', requireAdmin, async (req, res) => {
     res.json({ logs });
   } catch (error) {
     res.status(500).json({ error: 'AUDIT_LOG_READ_FAILED', message: error.message });
+  }
+});
+
+
+app.get('/admin/sports/events', requireAdmin, async (req, res) => {
+  try {
+    const events = await manualSportsEventsStore.list({
+      sport: req.query.sport, date: req.query.date, mode: req.query.mode,
+    });
+    res.json({ events, count: events.length, source: 'admin' });
+  } catch (error) {
+    res.status(503).json({ error: error.code || 'MANUAL_EVENTS_READ_FAILED', message: error.message });
+  }
+});
+
+app.post('/admin/sports/events', requireAdmin, async (req, res) => {
+  try {
+    const event = await manualSportsEventsStore.create(req.body || {}, req.auth || {});
+    res.status(201).json({ event });
+  } catch (error) {
+    const status = error.code === 'INVALID_EVENT' ? 400
+      : error.code === 'PERSISTENT_STORAGE_REQUIRED' || error.code === 'PERSISTENT_STORAGE_FAILED' || error.code === 'AUDIT_WRITE_FAILED' ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_CREATE_FAILED', message: error.message });
+  }
+});
+
+app.put('/admin/sports/events/:eventId', requireAdmin, async (req, res) => {
+  try {
+    const event = await manualSportsEventsStore.update(req.params.eventId, req.body || {}, req.auth || {});
+    res.json({ event });
+  } catch (error) {
+    const status = error.code === 'EVENT_NOT_FOUND' ? 404 : error.code === 'INVALID_EVENT' ? 400
+      : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_UPDATE_FAILED', message: error.message });
+  }
+});
+
+app.delete('/admin/sports/events/:eventId', requireAdmin, async (req, res) => {
+  try {
+    res.json(await manualSportsEventsStore.remove(req.params.eventId, req.auth || {}));
+  } catch (error) {
+    const status = error.code === 'EVENT_NOT_FOUND' ? 404
+      : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_DELETE_FAILED', message: error.message });
   }
 });
 
@@ -2849,7 +2895,9 @@ async function handleSportsLive(req, res) {
       ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
-    const all = results.flat().map(normalizeSportsEventContract);
+    const manualEvents = await manualSportsEventsStore.list({ date });
+    // Manual admin corrections are intentionally first so they win deduplication against provider copies.
+    const all = [...manualEvents, ...results.flat()].map(normalizeSportsEventContract);
     const scoped = date
       ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
       : all;
