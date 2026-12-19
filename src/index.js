@@ -223,6 +223,44 @@ app.get(['/app', '/web', '/login', '/register', '/public/user', '/public/user.ht
   res.sendFile(path.join(__dirname, '..', 'public', 'user.html'));
 });
 
+app.get(['/docs', '/api-docs'], (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'docs.html'));
+});
+
+const servicePlans = [
+  {
+    id: 'pro',
+    name: 'Pro API',
+    price: '$29/mo',
+    features: ['All endpoints', 'All leagues & cups', 'Live scores & fixtures', 'Match events & lineups', '1 API key'],
+  },
+];
+
+app.get('/plans', (req, res) => {
+  res.json({ plans: servicePlans });
+});
+
+app.post('/admin/plans', requireAdmin, (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const price = String(req.body?.price || '').trim();
+  const features = Array.isArray(req.body?.features)
+    ? req.body.features.map((f) => String(f).trim()).filter(Boolean)
+    : String(req.body?.features || '').split(',').map((f) => f.trim()).filter(Boolean);
+  if (!name || !price) return res.status(400).json({ error: 'INVALID_PLAN', message: 'Name and price are required.' });
+  const id = String(req.body?.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  const plan = { id, name, price, features };
+  const idx = servicePlans.findIndex((p) => p.id === id);
+  if (idx >= 0) servicePlans[idx] = plan;
+  else servicePlans.push(plan);
+  res.status(201).json({ plans: servicePlans });
+});
+
+app.delete('/admin/plans/:id', requireAdmin, (req, res) => {
+  const idx = servicePlans.findIndex((p) => p.id === req.params.id);
+  if (idx >= 0) servicePlans.splice(idx, 1);
+  res.json({ plans: servicePlans });
+});
+
 app.post('/auth/admin/login', (req, res) => {
   try {
     const result = authService.adminLogin(req.body || {});
@@ -2681,7 +2719,9 @@ async function handleSportsLive(req, res) {
   const cached = null;
 
   try {
-    const feeds = MULTI_SPORT_FEEDS.map(async (feed) => {
+    const providerState = await providerConfig.getConfig();
+    const isOn = (id) => providerState.providers?.[id]?.enabled !== false;
+    const feeds = isOn('espn') ? MULTI_SPORT_FEEDS.map(async (feed) => {
       const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard`;
       try {
         const response = await axios.get(url, {
@@ -2700,11 +2740,12 @@ async function handleSportsLive(req, res) {
         }
         return [];
       }
-    });
+    }) : [];
 
     const targetDate = date || new Date().toISOString().slice(0, 10);
     const providerFeeds = [
       (async () => {
+        if (!isOn('sportscore')) return [];
         try {
           const matches = await sportScoreService.getFootballMatches(50);
           return matches.filter((event) => !date || event.date.slice(0, 10) === date);
@@ -2714,7 +2755,7 @@ async function handleSportsLive(req, res) {
         }
       })(),
       (async () => {
-        if (!process.env.SPORTAPI_KEY) return [];
+        if (!isOn('sportapi') || !process.env.SPORTAPI_KEY) return [];
         try {
           // Cache this provider response for two minutes: its free tier is quota-limited.
           const providerCacheKey = `sportapi_football_${targetDate}`;
@@ -2734,6 +2775,7 @@ async function handleSportsLive(req, res) {
     // ESPN's non-football feeds are still included so the all-sports screen retains broad coverage.
     const extraFootballFeeds = [
       (async () => {
+        if (!isOn('highlightly')) return [];
         try {
           const events = await footballProviderAdapters.getHighlightlyFixtures(targetDate);
           return events.map((event) => ({
@@ -2750,6 +2792,7 @@ async function handleSportsLive(req, res) {
         }
       })(),
       (async () => {
+        if (!isOn('allsportsapi')) return [];
         try {
           const events = await footballProviderAdapters.getAllSportsLive();
           return events.map((event) => ({
@@ -2830,7 +2873,7 @@ app.get('/', (req, res) => {
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071329">
-<title>GoalVibe | Live Sports Centre</title>
+<title>Live Sports Centre</title>
 <style>
 :root{color-scheme:dark;--bg:#071329;--panel:#0d1d39;--panel2:#10264b;--line:#1b3964;--muted:#9cb1d0;--cyan:#28c8ff;--blue:#2877ff;--green:#22d38a;--red:#ff526d}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -10%,#143a78 0,transparent 38%),var(--bg);color:#f4f8ff;font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -2845,13 +2888,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 </style>
 </head>
 <body><div class="shell">
-<header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Goal<span>Vibe</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a><span id="dashUserBadge" style="display:none;color:#7af0c1;font-weight:700"></span><button id="dashAuthBtn" onclick="openAuthModal()" style="background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign In / Register</button><button id="dashLogoutBtn" onclick="dashLogout()" style="display:none;background:#4b1626;border:1px solid #8b263d;color:#ffd0d8;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign Out</button></nav></header>
+<header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Live<span>Sports</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/docs">API Docs</a><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a><span id="dashUserBadge" style="display:none;color:#7af0c1;font-weight:700"></span><button id="dashAuthBtn" onclick="openAuthModal()" style="background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign In / Register</button><button id="dashLogoutBtn" onclick="dashLogout()" style="display:none;background:#4b1626;border:1px solid #8b263d;color:#ffd0d8;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign Out</button></nav></header>
 <section class="hero"><div><div class="eyebrow">Scores • Fixtures • Results</div><h1>Every match. Every moment.</h1><p>Live sports data aggregated from ESPN, SportScore and configured SportAPI.ai feeds.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
 <section class="stats"><div class="stat"><b id="liveCount">—</b><span>LIVE MATCHES</span></div><div class="stat"><b id="upcomingCount">—</b><span>UPCOMING</span></div><div class="stat"><b id="resultsCount">—</b><span>COMPLETED</span></div><div class="stat"><b id="totalCount">—</b><span>EVENTS LOADED</span></div></section>
 <div class="toolbar"><div class="tabs"><button class="active" data-mode="all">All</button><button data-mode="live">Live</button><button data-mode="upcoming">Upcoming</button><button data-mode="results">Results</button></div><input class="search" id="search" placeholder="Search teams, leagues or sports…" aria-label="Search matches"><button class="refresh" id="refresh">↻ Refresh</button></div>
 <div class="section-title"><h2 id="listTitle">All sports events</h2><span id="updated">Connecting to live feed…</span></div>
 <section class="grid" id="matches"><div class="empty">Loading live sports data…</div></section>
-<footer class="footer"><span>© 2026 Slamari Global Tech · GoalVibe</span><span>Football data attribution: <a href="https://sportscore.com/" target="_blank" rel="noopener">Powered by SportScore</a> · <a href="/providers/status">Provider status</a></span></footer>
+<footer class="footer"><span>Live Sports Centre</span><span><a href="/docs">API Docs</a> · <a href="/providers/status">Provider status</a></span></footer>
 </div>
 <script>
 (function(){
