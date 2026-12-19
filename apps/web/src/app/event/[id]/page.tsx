@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default async function EventPage({params}:{params:Promise<{id:string}>}){const {id}=await params;return <main className="container" style={{padding:"36px 0"}}><Link href="/">← GoalVibe</Link><h1>Match centre</h1><p className="muted">Event reference: {id}</p><div className="panel" style={{padding:22}}>Event details, timeline and sport-specific statistics will load from the versioned API when the event endpoint is connected.</div></main>}
