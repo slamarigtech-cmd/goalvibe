@@ -1,33 +1,24 @@
+"use client";
 import Link from "next/link";
-import { Activity, Bookmark, CalendarDays, CircleUserRound, KeyRound, Shield, Star, Bell } from "lucide-react";
-
-const quickLinks = [
-  ["Live scores","Follow matches in progress","/live",Activity],
-  ["Fixtures & results","Browse upcoming and completed games","/sports",CalendarDays],
-  ["Followed teams","Keep your favourite clubs close","/teams",Star],
-  ["Saved matches","Your bookmarked fixtures","/dashboard/saved",Bookmark]
-] as const;
-
-export default function DashboardPage() {
-  return <main className="container" style={{padding:"34px 0 64px"}}>
-    <Link href="/" className="muted">← GoalVibe home</Link>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap",marginTop:24}}>
-      <div><p style={{color:"#75a9ff",fontSize:12,fontWeight:700,letterSpacing:2,margin:"0 0 8px"}}>YOUR GOALVIBE</p><h1 style={{fontSize:"clamp(28px,4vw,40px)",margin:"0 0 8px"}}>User dashboard</h1><p className="muted" style={{margin:0}}>Your sports activity and account workspace.</p></div>
-      <div className="panel" style={{padding:"12px 15px",display:"flex",alignItems:"center",gap:9}}><CircleUserRound size={20}/><span style={{fontSize:13}}>Guest workspace</span></div>
-    </div>
-    <div className="panel" style={{padding:18,marginTop:22}}>
-      <div style={{display:"flex",alignItems:"center",gap:10}}><Shield size={19} color="#f5bd4f"/><strong>Sign-in required for personal data</strong></div>
-      <p className="muted" style={{fontSize:13,lineHeight:1.65,margin:"8px 0 0"}}>This page currently provides the user dashboard layout. Personal profile details, followed teams, saved matches, notification preferences and API credentials will appear after account authentication and persistent user storage are connected. No private account data is being fabricated here.</p>
-      <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}><Link href="/api-docs" className="pill">Account API documentation</Link></div>
-    </div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14,marginTop:20}}>
-      {quickLinks.map(([title,desc,href,Icon])=><Link key={title} href={href} className="panel" style={{padding:19,display:"block"}}><Icon size={21} color="#80adff"/><h2 style={{fontSize:16,margin:"14px 0 6px"}}>{title}</h2><p className="muted" style={{fontSize:13,margin:0,lineHeight:1.5}}>{desc}</p></Link>)}
-    </div>
-    <h2 style={{fontSize:19,marginTop:30}}>Account & preferences</h2>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
-      <section className="panel" style={{padding:18}}><CircleUserRound size={19}/><h3 style={{fontSize:15}}>Profile</h3><p className="muted" style={{fontSize:12}}>Name, email and account settings.</p><span className="pill">Authentication integration pending</span></section>
-      <section className="panel" style={{padding:18}}><Bell size={19}/><h3 style={{fontSize:15}}>Notifications</h3><p className="muted" style={{fontSize:12}}>Match alerts, goals and team updates.</p><span className="pill">Preferences integration pending</span></section>
-      <section className="panel" style={{padding:18}}><KeyRound size={19}/><h3 style={{fontSize:15}}>Developer access</h3><p className="muted" style={{fontSize:12}}>API keys, usage and documentation.</p><Link href="/api-docs" className="pill">Read API docs</Link></section>
-    </div>
-  </main>;
+import { useCallback,useEffect,useState } from "react";
+const API=(process.env.NEXT_PUBLIC_API_BASE_URL||"https://goalvibe.onrender.com").replace(/\/$/,"");
+type User={id:string;email:string;role:string;displayName?:string;preferences?:Record<string,any>};
+export default function DashboardPage(){
+ const[token,setToken]=useState("");const[user,setUser]=useState<User|null>(null);const[email,setEmail]=useState("");const[password,setPassword]=useState("");const[otp,setOtp]=useState("");const[mode,setMode]=useState<"login"|"register">("login");const[displayName,setDisplayName]=useState("");const[teams,setTeams]=useState("");const[saved,setSaved]=useState("");const[goalAlerts,setGoalAlerts]=useState(true);const[busy,setBusy]=useState(false);const[message,setMessage]=useState("");const[error,setError]=useState("");
+ const request=useCallback(async(path:string,init:RequestInit={})=>{const r=await fetch(API+path,{...init,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(init.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||d.error||"Request failed");return d;},[token]);
+ const load=useCallback(async()=>{const d=await request("/me");const u=d.user as User;setUser(u);setDisplayName(u.displayName||"");setTeams((u.preferences?.followedTeams||[]).join(", "));setSaved((u.preferences?.savedMatches||[]).join(", "));setGoalAlerts(u.preferences?.goalAlerts!==false);},[request]);
+ useEffect(()=>{if(token)load().catch(e=>setError(e.message));},[token,load]);
+ async function authenticate(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{const endpoint=mode==="login"?"/auth/login":"/auth/register";const r=await fetch(API+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,otp:otp||undefined})});const d=await r.json();if(!r.ok||!d.token)throw new Error(d.message||d.error||"Authentication failed");setToken(d.token);setPassword("");setOtp("");setMessage("Signed in successfully.");}catch(e){setError(e instanceof Error?e.message:"Authentication failed.");}finally{setBusy(false);}}
+ async function save(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{await request("/me",{method:"PATCH",body:JSON.stringify({displayName,preferences:{followedTeams:teams.split(",").map(x=>x.trim()).filter(Boolean).slice(0,50),savedMatches:saved.split(",").map(x=>x.trim()).filter(Boolean).slice(0,100),goalAlerts}})});await load();setMessage("Your profile and preferences have been saved.");}catch(e){setError(e instanceof Error?e.message:"Could not save your profile.");}finally{setBusy(false);}}
+ async function logout(){try{await request("/auth/logout",{method:"POST"});}catch{}setToken("");setUser(null);setMessage("You have signed out.");}
+ return <main className="container" style={{padding:"34px 0 64px"}}><Link href="/" className="muted">← GoalVibe home</Link><div style={{marginTop:24}}><p style={{color:"#75a9ff",fontSize:12,fontWeight:700,letterSpacing:2}}>YOUR GOALVIBE</p><h1 style={{fontSize:"clamp(28px,4vw,40px)",margin:"0 0 8px"}}>User dashboard</h1><p className="muted">Manage your account, followed teams and match preferences.</p></div>
+ {message&&<p className="panel" style={{padding:12,color:"#8de0b2"}}>{message}</p>}{error&&<p className="panel" style={{padding:12,color:"#ff9d9d"}}>{error}</p>}
+ {!user?<form onSubmit={authenticate} className="panel" style={{padding:20,maxWidth:520,display:"grid",gap:12}}><div style={{display:"flex",gap:8}}><button type="button" className="pill" onClick={()=>setMode("login")}>Sign in</button><button type="button" className="pill" onClick={()=>setMode("register")}>Create account</button></div><h2 style={{fontSize:18,margin:0}}>{mode==="login"?"Welcome back":"Create your GoalVibe account"}</h2><label>Email<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} style={field}/></label><label>Password<input type="password" required minLength={12} autoComplete={mode==="login"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} style={field}/></label>{mode==="login"&&<label>Authenticator code (if enabled)<input inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)} style={field}/></label>}<button className="pill" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in":"Create account"}</button>{mode==="register"&&<small className="muted">Use at least 12 characters. Passwords are never displayed after submission.</small>}</form>:<>
+ <div className="panel" style={{padding:16,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><strong>{user.displayName||user.email}</strong><p className="muted" style={{fontSize:12,margin:"4px 0 0"}}>{user.email} · {user.role}</p></div><button className="pill" onClick={logout}>Sign out</button></div>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14,marginTop:16}}>{[["Live scores","Follow matches in progress","/live"],["Fixtures & results","Browse upcoming and completed games","/sports"],["Teams","Explore your favourite clubs","/teams"],["API documentation","Explore the GoalVibe API","/api-docs"]].map(([title,desc,href])=><Link key={title} href={href} className="panel" style={{padding:17,display:"block"}}><strong>{title}</strong><p className="muted" style={{fontSize:12,marginBottom:0}}>{desc}</p></Link>)}</div>
+ <form onSubmit={save} className="panel" style={{padding:20,marginTop:18,display:"grid",gap:13}}><h2 style={{fontSize:19,margin:0}}>Profile & sports preferences</h2><label>Display name<input value={displayName} maxLength={80} onChange={e=>setDisplayName(e.target.value)} style={field}/></label><label>Followed teams (comma-separated IDs or names)<input value={teams} onChange={e=>setTeams(e.target.value)} placeholder="Arsenal, Barcelona" style={field}/></label><label>Saved match IDs (comma-separated)<input value={saved} onChange={e=>setSaved(e.target.value)} placeholder="fixture IDs" style={field}/></label><label style={{display:"flex",alignItems:"center",gap:9}}><input type="checkbox" checked={goalAlerts} onChange={e=>setGoalAlerts(e.target.checked)}/> Receive goal alerts preference</label><button className="pill" disabled={busy}>{busy?"Saving…":"Save preferences"}</button></form>
+ </>}
+ <p className="muted" style={{fontSize:12,marginTop:18}}>Your access token is kept in page memory and is not written to browser local storage. Sign in again after refreshing the page.</p>
+ </main>;
 }
+const field:React.CSSProperties={display:"block",width:"100%",marginTop:6,padding:"10px 11px",borderRadius:9,border:"1px solid #29415f",background:"#09182d",color:"#f4f8ff",font:"inherit"};
