@@ -50,7 +50,7 @@ function createModuleConfigStore({ load, save, appendAudit, persistent = () => s
     const current = await sharedCache.get(AUDIT_KEY);
     const records = Array.isArray(current) ? current : [];
     records.unshift(entry);
-    await sharedCache.set(AUDIT_KEY, records.slice(0, 1000), 31536000, 31536000);
+    return sharedCache.set(AUDIT_KEY, records.slice(0, 1000), 31536000, 31536000);
   });
 
   async function getConfig() {
