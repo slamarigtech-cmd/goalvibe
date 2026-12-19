@@ -124,6 +124,7 @@ function extractMatches(payload) {
   if (Array.isArray(payload)) return payload;
   const candidates = [
     payload?.matches,
+    payload?.fixtures,
     payload?.data,
     payload?.response,
     payload?.results,
@@ -131,7 +132,7 @@ function extractMatches(payload) {
   for (const candidate of candidates) {
     if (Array.isArray(candidate)) return candidate;
     if (candidate && typeof candidate === 'object') {
-      for (const nested of [candidate.matches, candidate.data, candidate.response, candidate.results]) {
+      for (const nested of [candidate.matches, candidate.fixtures, candidate.data, candidate.response, candidate.results]) {
         if (Array.isArray(nested)) return nested;
       }
     }
@@ -145,7 +146,7 @@ async function getFootballMatches(limit = 50) {
   });
   const matches = extractMatches(response.data);
   if (!matches.length && response.data && typeof response.data === 'object' &&
-      !['matches', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) {
+      !['matches', 'fixtures', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) {
     throw new Error('SportScore returned an unrecognised matches envelope.');
   }
   return matches.map(normalizeMatch).filter(Boolean);
