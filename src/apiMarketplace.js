@@ -83,7 +83,7 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     if(sub.status!=='active')fail('SUBSCRIPTION_INACTIVE','An active subscription is required for AI predictions.');
     const plan=(await plans()).find(p=>p.id===sub.planId);
     if(!plan||!plan.active||!plan.aiPredictions)fail('AI_UPGRADE_REQUIRED','AI predictions require an upgraded subscription plan.');
-    if(!plan.aiPredictionQuota)return true;
+    if(!plan.aiPredictionQuota)fail('AI_PREDICTION_QUOTA_EXCEEDED','This plan has no AI prediction allowance configured.');
     const period=plan.interval==='yearly'?String(new Date().getUTCFullYear()):['lifetime','live'].includes(plan.interval)?'lifetime':new Date().toISOString().slice(0,7);
     const ttl=plan.interval==='yearly'?366*86400:['lifetime','live'].includes(plan.interval)?315360000:32*86400;
     const count=await increment('goalvibe:marketplace:ai-usage:'+userId+':'+period,ttl);
