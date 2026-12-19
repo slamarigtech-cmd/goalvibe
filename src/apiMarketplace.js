@@ -6,6 +6,7 @@ const sharedCache = require('./sharedCache');
 const PLANS_KEY = 'goalvibe:marketplace:plans:v1';
 const SUBSCRIPTIONS_KEY = 'goalvibe:marketplace:subscriptions:v1';
 const KEYS_KEY = 'goalvibe:marketplace:api-keys:v1';
+const UPGRADE_REQUESTS_KEY = 'goalvibe:marketplace:upgrade-requests:v1';
 const DEFAULT_PLANS = [
   { id:'free', name:'Free Developer', price:0, currency:'USD', interval:'monthly', durationDays:0, dailyQuota:250, requestsPerMinute:10, maxApiKeys:1, scopes:['sports.read','fixtures.read','teams.read','players.read','standings.read','events.read','statistics.read','lineups.read'], sports:['football'], aiPredictions:false, aiPredictionQuota:0, active:true, features:['One API key','250 requests per day','Football API playground','Community support'] },
   { id:'pro-monthly', name:'Developer Pro', price:19, currency:'USD', interval:'monthly', durationDays:30, dailyQuota:25000, requestsPerMinute:120, maxApiKeys:5, scopes:['sports.*'], sports:['*'], aiPredictions:true, aiPredictionQuota:100, active:true, features:['All available sports and endpoints','25,000 requests per day','100 AI predictions per month','5 API keys'] },
@@ -90,8 +91,25 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     return true;
   }
   async function assignUserPlan(userId,planId,durationDays,actor){return assignSubscription({userId,planId,durationDays},actor);}
+  async function createUpgradeRequest(userId,planId,message='') {
+    const plan=(await plans()).find(p=>p.id===planId&&p.active);
+    if(!plan)fail('PLAN_NOT_FOUND','An active plan with that ID was not found.');
+    const rows=await read(UPGRADE_REQUESTS_KEY,[]);
+    const pending=rows.find(r=>r.userId===userId&&r.planId===planId&&r.status==='pending');
+    if(pending)return pending;
+    const request={id:crypto.randomUUID(),userId,planId,status:'pending',message:String(message).slice(0,500),createdAt:new Date().toISOString()};
+    rows.unshift(request);await write(UPGRADE_REQUESTS_KEY,rows.slice(0,2000));return request;
+  }
+  async function adminListUpgradeRequests(){return await read(UPGRADE_REQUESTS_KEY,[]);}
+  async function adminUpdateUpgradeRequest(id,status,actor={}) {
+    const rows=await read(UPGRADE_REQUESTS_KEY,[]),idx=rows.findIndex(r=>r.id===id);
+    if(idx<0)fail('UPGRADE_REQUEST_NOT_FOUND','Upgrade request was not found.');
+    if(!['approved','rejected'].includes(status))fail('INVALID_REQUEST_STATUS','Status must be approved or rejected.');
+    rows[idx]={...rows[idx],status,reviewedAt:new Date().toISOString(),reviewedBy:String(actor.email||actor.sub||'admin')};
+    await write(UPGRADE_REQUESTS_KEY,rows);return rows[idx];
+  }
   async function adminListSubscriptions(){const all=await subscriptions();return Object.values(all);}
   async function adminListKeys(){return(await read(KEYS_KEY,[])).map(({secretHash,...k})=>k);}
-  return{listPlans,savePlan,deletePlan,getSubscription,assignSubscription,assignUserPlan,adminListSubscriptions,adminListKeys,createKey,listKeys,revokeKey,authenticateKey,consumeAiPrediction};
+  return{listPlans,savePlan,deletePlan,getSubscription,assignSubscription,assignUserPlan,adminListSubscriptions,adminListKeys,createKey,listKeys,revokeKey,authenticateKey,consumeAiPrediction,createUpgradeRequest,adminListUpgradeRequests,adminUpdateUpgradeRequest};
 }
 module.exports={createApiMarketplace,DEFAULT_PLANS};
