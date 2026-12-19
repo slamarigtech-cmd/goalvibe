@@ -435,7 +435,8 @@ app.get('/me',requirePermission('profile.read'),async(req,res)=>{
 app.patch('/me',requirePermission('profile.update'),async(req,res)=>{
  try{res.json({user:await platformRegistry.updateSelf(req.auth.sub,req.body||{})});}catch(e){registryError(res,e);}
 });
-\napp.get('/admin/providers', requirePermission('providers.read'), async (req, res) => {
+
+app.get('/admin/providers', requirePermission('providers.read'), async (req, res) => {
   res.json(await providerConfig.getConfig());
 });
 
