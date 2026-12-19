@@ -38,10 +38,18 @@ const {
   normalizeSportsEventContract,
 } = require('./sportsFeed');
 const { startFcmMatchWatcher } = require('./fcmWatcher');
+const { createAuthService } = require('./authService');
+const providerConfig = require('./providerConfig');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const parser = new RSSParser({ timeout: 10000 });
+const authService = createAuthService();
+const PROTECTED_API_PREFIXES = [
+  '/fixtures', '/teams', '/news', '/highlights', '/live-streams',
+  '/predictions', '/polls', '/worldcup26', '/soccer', '/leagues',
+  '/players', '/sportscore', '/sportapi', '/sports',
+];
 
 // ─── API Keys ─────────────────────────────────────────────────────────────────
 const FOOTBALL_DATA_KEY = process.env.FOOTBALL_DATA_API_KEY;
@@ -100,10 +108,45 @@ const youtubeClient = axios.create({
 app.use(cors());
 app.use(express.json());
 
+function bearerToken(req) {
+  const authorization = String(req.get('authorization') || '');
+  if (authorization.toLowerCase().startsWith('bearer ')) return authorization.slice(7).trim();
+  return String(req.get('x-api-key') || '').trim();
+}
+
+function requireApiToken(req, res, next) {
+  try {
+    req.auth = authService.authenticate(bearerToken(req));
+    next();
+  } catch (error) {
+    res.status(401).json({ error: 'invalid_api_token', message: error.message });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  try {
+    req.auth = authService.authenticate(bearerToken(req));
+    if (req.auth.role !== 'admin') throw new Error('Admin access is required.');
+    next();
+  } catch (error) {
+    res.status(error.message === 'Admin access is required.' ? 403 : 401).json({
+      error: error.message === 'Admin access is required.' ? 'admin_required' : 'invalid_api_token',
+      message: error.message,
+    });
+  }
+}
+
 // Shared GET-response cache protects every read-only API category, not only live scores.
 // TTLs follow data volatility; Redis is optional, with process-memory fallback.
 app.use(async (req, res, next) => {
   if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path)) return next();
+  if (PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
+    try {
+      req.auth = authService.authenticate(bearerToken(req));
+    } catch (error) {
+      return res.status(401).json({ error: 'invalid_api_token', message: error.message });
+    }
+  }
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
   const cacheKey = `goalvibe:http:${keyHash}`;
   const path = req.path.toLowerCase();
@@ -146,6 +189,122 @@ app.use(async (req, res, next) => {
   };
   next();
 });
+
+app.post('/auth/register', async (req, res) => {
+  try {
+    const result = await authService.register(req.body || {});
+    res.status(201).json({ ...result, tokenType: 'Bearer' });
+  } catch (error) {
+    res.status(['USER_EXISTS', 'INVALID_EMAIL', 'INVALID_PASSWORD'].includes(error.code) ? 400 : 500).json({
+      error: error.code || 'registration_failed',
+      message: error.message,
+    });
+  }
+});
+
+app.post('/auth/login', async (req, res) => {
+  try {
+    const result = await authService.login(req.body || {});
+    res.json({ ...result, tokenType: 'Bearer' });
+  } catch (error) {
+    res.status(error.code === 'INVALID_CREDENTIALS' ? 401 : 500).json({
+      error: error.code || 'login_failed',
+      message: error.message,
+    });
+  }
+});
+
+app.post('/auth/admin/login', (req, res) => {
+  try {
+    const result = authService.adminLogin(req.body || {});
+    res.json({ ...result, tokenType: 'Bearer' });
+  } catch (error) {
+    res.status(error.code === 'ADMIN_NOT_CONFIGURED' ? 503 : 401).json({
+      error: error.code || 'admin_login_failed',
+      message: error.message,
+    });
+  }
+});
+
+app.post('/auth/firebase', async (req, res) => {
+  try {
+    const idToken = String(req.body?.idToken || '').trim();
+    if (!idToken) {
+      return res.status(400).json({ error: 'INVALID_FIREBASE_TOKEN', message: 'Firebase ID token is required.' });
+    }
+    const rawCredential = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if (!rawCredential) {
+      return res.status(503).json({ error: 'FIREBASE_NOT_CONFIGURED', message: 'Firebase authentication is not configured.' });
+    }
+    const admin = require('firebase-admin');
+    if (!admin.apps.length) {
+      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(rawCredential)) });
+    }
+    const decoded = await admin.auth().verifyIdToken(idToken);
+    const token = authService.createToken({
+      sub: decoded.uid,
+      email: decoded.email || '',
+      role: 'user',
+      type: 'api',
+    });
+    res.json({
+      user: { id: decoded.uid, email: decoded.email || '', role: 'user' },
+      token,
+      tokenType: 'Bearer',
+    });
+  } catch (error) {
+    const invalid = error.code === 'auth/id-token-expired' ||
+      error.code === 'auth/argument-error' ||
+      error.code === 'auth/invalid-argument';
+    res.status(invalid ? 401 : 500).json({
+      error: invalid ? 'INVALID_FIREBASE_TOKEN' : 'FIREBASE_AUTH_FAILED',
+      message: invalid ? 'Firebase ID token is invalid or expired.' : error.message,
+    });
+  }
+});
+
+app.get('/admin/providers', requireAdmin, async (req, res) => {
+  res.json(await providerConfig.getConfig());
+});
+
+app.post('/admin/providers', requireAdmin, async (req, res) => {
+  try {
+    const providerId = String(req.body?.providerId || req.body?.id || '').trim();
+    const config = await providerConfig.setProvider(providerId, {
+      enabled: req.body?.enabled,
+      role: req.body?.role,
+    });
+    res.json(config);
+  } catch (error) {
+    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+  }
+});
+
+app.put('/admin/providers/order', requireAdmin, async (req, res) => {
+  try {
+    const config = await providerConfig.setOrder({
+      primary: String(req.body?.primary || '').trim(),
+      backups: req.body?.backups,
+    });
+    res.json(config);
+  } catch (error) {
+    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
+  }
+});
+
+app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
+  try {
+    const config = await providerConfig.setProvider(req.params.providerId, {
+      enabled: req.body?.enabled,
+      role: req.body?.role,
+    });
+    res.json(config);
+  } catch (error) {
+    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+  }
+});
+
+app.use(PROTECTED_API_PREFIXES, requireApiToken);
 
 // ─── League ID Maps ───────────────────────────────────────────────────────────
 // API-Football leagueId → Football-Data.org competition code
@@ -409,7 +568,8 @@ app.get('/health', async (req, res) => {
   });
 });
 
-app.get('/providers/status', (req, res) => {
+app.get('/providers/status', async (req, res) => {
+  const providerState = await providerConfig.getConfig();
   res.json({
     providerPriority: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'worldcup26 (World Cup only)'],
     providerCategories: {
@@ -425,6 +585,7 @@ app.get('/providers/status', (req, res) => {
     },
     cache: { sharedRedisConfigured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), fallback: 'process-memory', staleIfError: true },
     providerRuntime: Object.fromEntries([...PROVIDER_COOLDOWNS.entries()].map(([name, until]) => [name, { coolingDown: until > Date.now(), retryAt: new Date(until).toISOString() }])),
+    providerConfig: providerState,
     providers: {
       apiFootball: {
         configured: Boolean(API_FOOTBALL_KEY),
@@ -591,19 +752,26 @@ app.get('/fixtures/live', async (req, res) => {
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  const providerState = await providerConfig.getConfig();
   const candidates = [
-    { name: 'sportscore.com', fetch: async () => enrichSportScoreFixtures(
+    { name: 'sportscore.com', id: 'sportscore', enabled: providerState.providers.sportscore?.enabled !== false, fetch: async () => enrichSportScoreFixtures(
       (await sportScoreService.getFootballMatches(50))
         .filter((m) => m.isLive)
         .map((m) => normalizeSimpleFixture(m, 'sportscore.com'))
         .filter(Boolean)
     ) },
-    { name: 'sportapi.ai', enabled: Boolean(process.env.SPORTAPI_KEY), fetch: async () => (await sportApiService.getSportLiveEvents('football')).map((m) => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean) },
-    { name: 'espn', fetch: () => espnService.getLiveFixtures() },
-    { name: 'api-football', enabled: Boolean(API_FOOTBALL_KEY), fetch: async () => (await apiFootballClient.get('/fixtures', { params: { live: 'all' } })).data?.response || [] },
-    { name: 'highlightly', enabled: Boolean(process.env.HIGHLIGHTLY_API_KEY), fetch: async () => (await footballProviderAdapters.getHighlightlyFixtures(today)).filter((m) => m.isLive) },
-    { name: 'allsportsapi', enabled: Boolean(process.env.ALLSPORTS_API_KEY), fetch: () => footballProviderAdapters.getAllSportsLive() },
+    { name: 'sportapi.ai', id: 'sportapi', enabled: providerState.providers.sportapi?.enabled !== false && Boolean(process.env.SPORTAPI_KEY), fetch: async () => (await sportApiService.getSportLiveEvents('football')).map((m) => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean) },
+    { name: 'espn', id: 'espn', enabled: providerState.providers.espn?.enabled !== false, fetch: () => espnService.getLiveFixtures() },
+    { name: 'api-football', id: 'api-football', enabled: providerState.providers['api-football']?.enabled !== false && Boolean(API_FOOTBALL_KEY), fetch: async () => (await apiFootballClient.get('/fixtures', { params: { live: 'all' } })).data?.response || [] },
+    { name: 'highlightly', id: 'highlightly', enabled: providerState.providers.highlightly?.enabled !== false && Boolean(process.env.HIGHLIGHTLY_API_KEY), fetch: async () => (await footballProviderAdapters.getHighlightlyFixtures(today)).filter((m) => m.isLive) },
+    { name: 'allsportsapi', id: 'allsportsapi', enabled: providerState.providers.allsportsapi?.enabled !== false && Boolean(process.env.ALLSPORTS_API_KEY), fetch: () => footballProviderAdapters.getAllSportsLive() },
   ];
+  const providerOrder = [providerState.primary, ...providerState.backups];
+  candidates.sort((a, b) => {
+    const aIndex = providerOrder.indexOf(a.id);
+    const bIndex = providerOrder.indexOf(b.id);
+    return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex);
+  });
 
   const { results, tried } = await sharedCache.singleFlight(`${cacheKey}:refresh`, async () => {
     const results = [];
@@ -685,8 +853,10 @@ app.get('/fixtures/date/:date', async (req, res) => {
   const cached = null;
 
   try {
+    const providerState = await providerConfig.getConfig();
     // 1. Try SportScore (https://sportscore.com) as Main Provider
     try {
+      if (!providerState.providers.sportscore?.enabled) throw Object.assign(new Error('SportScore provider is disabled.'), { code: 'PROVIDER_DISABLED' });
       const sportScoreMatches = await sportScoreService.getFootballMatches(50);
       const matched = sportScoreMatches.filter(m => m.date && m.date.slice(0, 10) === date);
       if (matched.length > 0) {
@@ -704,7 +874,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
     }
 
     // 2. Secondary provider: SportAPI.ai
-    if (process.env.SPORTAPI_KEY) {
+    if (providerState.providers.sportapi?.enabled && process.env.SPORTAPI_KEY) {
       try {
         const sportApiMatches = await sportApiService.getFixturesByDate(date);
         if (sportApiMatches.length > 0) {
@@ -724,6 +894,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
 
     // 3. Auto-select fallback provider: ESPN Open World Feed
     try {
+      if (!providerState.providers.espn?.enabled) throw Object.assign(new Error('ESPN provider is disabled.'), { code: 'PROVIDER_DISABLED' });
       const espnMatches = await espnService.getFixturesByDate(date);
       if (espnMatches && espnMatches.length > 0) {
         for (const f of espnMatches) {
@@ -750,6 +921,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
 
     // 5. Auto-select fallback provider: TheSportsDB
     try {
+      if (!providerState.providers.thesportsdb?.enabled) throw Object.assign(new Error('TheSportsDB provider is disabled.'), { code: 'PROVIDER_DISABLED' });
       const tsdbRes = await sportsDbClient.get('/eventsday.php', { params: { d: date, s: 'Soccer' } });
       const events = tsdbRes.data?.events ?? [];
       if (events.length > 0) {
@@ -765,7 +937,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
     }
 
     // 6. Auto-select fallback provider: API-Football
-    if (!API_FOOTBALL_KEY) {
+    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
       const emptyRes = { response: [], count: 0, source: 'empty', message: 'No configured provider returned fixtures for this date.' };
       setCache(cacheKey, [], TTL.FIXTURES);
       return res.json(emptyRes);
@@ -2371,6 +2543,9 @@ app.get('/leagues/catalog', async (req, res) => {
 
 // ─── SportScore Football API ─────────────────────────────────────────────────
 app.get('/sportscore/football/matches', async (req, res) => {
+  if (!(await providerConfig.isEnabled('sportscore'))) {
+    return res.status(503).json({ error: 'provider_disabled', provider: 'sportscore.com', message: 'This provider is disabled by the administrator.' });
+  }
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 50);
   const cacheKey = `sportscore_football_${limit}`;
   const cached = getCached(cacheKey);
@@ -2396,6 +2571,9 @@ app.get('/sportscore/football/matches', async (req, res) => {
 
 // ─── SportAPI.ai Multi-Sport Proxy ────────────────────────────────────────────
 app.get('/sportapi/:sport/live', async (req, res) => {
+  if (!(await providerConfig.isEnabled('sportapi'))) {
+    return res.status(503).json({ error: 'provider_disabled', provider: 'sportapi.ai', message: 'This provider is disabled by the administrator.' });
+  }
   try {
     const data = await sportApiService.getSportLiveEvents(req.params.sport);
     res.json({ response: data, count: data.length, source: 'sportapi.ai' });
@@ -2409,6 +2587,9 @@ app.get('/sportapi/:sport/live', async (req, res) => {
 });
 
 app.get('/sportapi/:sport/fixtures', async (req, res) => {
+  if (!(await providerConfig.isEnabled('sportapi'))) {
+    return res.status(503).json({ error: 'provider_disabled', provider: 'sportapi.ai', message: 'This provider is disabled by the administrator.' });
+  }
   try {
     const data = await sportApiService.getSportFixtures(req.params.sport, req.query.date);
     res.json({ response: data, count: data.length, source: 'sportapi.ai' });
@@ -2422,6 +2603,9 @@ app.get('/sportapi/:sport/fixtures', async (req, res) => {
 });
 
 app.get('/sportapi/:sport/leagues/:leagueId/standings', async (req, res) => {
+  if (!(await providerConfig.isEnabled('sportapi'))) {
+    return res.status(503).json({ error: 'provider_disabled', provider: 'sportapi.ai', message: 'This provider is disabled by the administrator.' });
+  }
   try {
     const data = await sportApiService.getSportStandings(req.params.sport, req.params.leagueId);
     res.json({ response: data, source: 'sportapi.ai' });
@@ -2474,7 +2658,7 @@ const MULTI_SPORT_FEEDS = [
   { sport: 'Boxing/MMA', league: 'Boxing', path: 'boxing/boxing' },
 ];
 
-app.get('/sports/live', async (req, res) => {
+async function handleSportsLive(req, res) {
   const mode = String(req.query.mode || 'all').toLowerCase();
   const date = typeof req.query.date === 'string' ? req.query.date : undefined;
   if (!['all', 'live', 'upcoming', 'results'].includes(mode)) {
@@ -2623,7 +2807,10 @@ app.get('/sports/live', async (req, res) => {
     console.error('[sports/live] Error:', err.message);
     return res.status(502).json({ error: 'sports_feed_unavailable', message: 'Could not load sports events from configured providers.' });
   }
-});
+}
+
+app.get('/sports/live', handleSportsLive);
+app.get('/dashboard/sports/live', handleSportsLive);
 
 // ─── GoalVibe Live Sports Dashboard ───────────────────────────────────────────
 app.get('/', (req, res) => {
@@ -2667,7 +2854,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
  function visible(){const q=$('search').value.trim().toLowerCase();return events.filter(e=>(mode==='all'||(mode==='live'&&e.isLive)||(mode==='upcoming'&&e.isUpcoming)||(mode==='results'&&e.isFinished))&&(!q||[e.homeName,e.awayName,e.league,e.sport].join(' ').toLowerCase().includes(q))).sort((a,b)=>Number(b.isLive)-Number(a.isLive)||new Date(a.date)-new Date(b.date));}
  function team(name,logo){const src=safeImage(logo);return '<div class="team">'+(src?'<img src="'+esc(src)+'" alt="" loading="lazy" onerror="this.hidden=true">':'<div style="height:41px;color:#70dfff;font-size:23px">⚽</div>')+'<div class="team-name">'+esc(name||'TBC')+'</div></div>';}
  function render(){const list=visible();$('listTitle').textContent=mode==='all'?'All sports events':mode.charAt(0).toUpperCase()+mode.slice(1)+' matches';$('totalCount').textContent=events.length;$('matches').innerHTML=list.length?list.map(e=>{const score=(e.homeScore==null?'—':esc(e.homeScore))+' : '+(e.awayScore==null?'—':esc(e.awayScore));const status=e.isLive?'LIVE · '+(e.statusShort||'In play'):e.isFinished?'FULL TIME':(e.statusShort||'UPCOMING');return '<article class="match"><div class="match-top"><span class="league">'+esc(e.sport||'Sport')+' · '+esc(e.league||'Competition')+'</span><span class="status '+(e.isLive?'live':'')+'">'+esc(status)+'</span></div><div class="teams">'+team(e.homeName,e.homeLogo)+'<div class="score">'+score+'<small>'+(e.isLive?'IN PLAY':e.isFinished?'FINAL':dateLabel(e.date))+'</small></div>'+team(e.awayName,e.awayLogo)+'</div><div class="match-bottom"><span>'+esc(dateLabel(e.date))+'</span><span class="source">'+esc(e.source||'sports feed')+'</span></div></article>';}).join(''):'<div class="empty">No matches found for this filter. Try another tab or refresh the feed.</div>';}
- async function load(){ $('updated').textContent='Refreshing data…';$('refresh').disabled=true;try{const response=await fetch('/sports/live?mode=all',{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error('Sports feed returned HTTP '+response.status);const payload=await response.json();events=Array.isArray(payload.response)?payload.response:[];const counts=payload.counts||{};$('liveCount').textContent=counts.live??events.filter(e=>e.isLive).length;$('upcomingCount').textContent=counts.upcoming??events.filter(e=>e.isUpcoming).length;$('resultsCount').textContent=counts.results??events.filter(e=>e.isFinished).length;updatedAt=payload.updatedAt||new Date().toISOString();$('updated').textContent='Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+(Array.isArray(payload.sources)?payload.sources.join(' / '):'sports feed');render();}catch(error){$('matches').innerHTML='<div class="error">Could not load sports data. '+esc(error.message)+'<br>Check the backend providers and try again.</div>';$('updated').textContent='Feed unavailable';}finally{$('refresh').disabled=false;}}
+ async function load(){ $('updated').textContent='Refreshing data…';$('refresh').disabled=true;try{const response=await fetch('/dashboard/sports/live?mode=all',{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error('Sports feed returned HTTP '+response.status);const payload=await response.json();events=Array.isArray(payload.response)?payload.response:[];const counts=payload.counts||{};$('liveCount').textContent=counts.live??events.filter(e=>e.isLive).length;$('upcomingCount').textContent=counts.upcoming??events.filter(e=>e.isUpcoming).length;$('resultsCount').textContent=counts.results??events.filter(e=>e.isFinished).length;updatedAt=payload.updatedAt||new Date().toISOString();$('updated').textContent='Updated '+new Date(updatedAt).toLocaleTimeString()+' · '+(Array.isArray(payload.sources)?payload.sources.join(' / '):'sports feed');render();}catch(error){$('matches').innerHTML='<div class="error">Could not load sports data. '+esc(error.message)+'<br>Check the backend providers and try again.</div>';$('updated').textContent='Feed unavailable';}finally{$('refresh').disabled=false;}}
  document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.mode;document.querySelectorAll('[data-mode]').forEach(item=>item.classList.toggle('active',item===button));render();}));
  $('search').addEventListener('input',render);$('refresh').addEventListener('click',load);load();setInterval(load,60000);
 })();
