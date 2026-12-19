@@ -370,7 +370,7 @@ app.put('/admin/modules/:moduleId', requireAdmin, async (req, res) => {
     res.json({ catalog: moduleConfigStore.CATALOG, ...config });
   } catch (error) {
     const status = error.code === 'UNKNOWN_MODULE' ? 404
-      : error.code === 'PERSISTENT_STORAGE_REQUIRED' ? 503
+      : ['PERSISTENT_STORAGE_REQUIRED', 'PERSISTENT_STORAGE_FAILED', 'AUDIT_WRITE_FAILED'].includes(error.code) ? 503
       : error.code === 'INVALID_MODULE_CONFIG' ? 400 : 500;
     res.status(status).json({ error: error.code || 'MODULE_UPDATE_FAILED', message: error.message });
   }
