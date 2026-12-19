@@ -2,7 +2,7 @@
 const crypto=require('crypto');
 const sharedCache=require('./sharedCache');
 const USERS_KEY='goalvibe:auth:users:v1';
-const SESSION_PREFIX='goalvibe:auth:session:';
+const SESSION_PREFIX='goalvibe:auth:session:';\nconst SESSION_INDEX_PREFIX='goalvibe:auth:sessions:user:';
 const ACCESS_TTL=15*60;
 const SESSION_TTL=8*60*60;
 function base64url(v){return Buffer.from(v).toString('base64url');}
@@ -28,7 +28,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for secure sessions.');
   const sid=crypto.randomUUID(),now=new Date().toISOString();
   const session={sid,userId:String(user.id||'admin'),email:user.email,role,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
-  if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not create a persistent session.');
+  if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not create a persistent session.');\n  const indexKey=SESSION_INDEX_PREFIX+session.userId;\n  const current=await sharedCache.get(indexKey);\n  const sessionIds=[sid,...(Array.isArray(current)?current:[])].slice(0,30);\n  if(await sharedCache.set(indexKey,sessionIds,SESSION_TTL,SESSION_TTL)===false){await removeSession(sid);fail('SESSION_STORAGE_FAILED','Could not persist the session index.');}
   const token=createToken({sub:session.userId,email:session.email,role,type:'api',sid},signingSecret,ACCESS_TTL);
   return {user:{id:session.userId,email:session.email,role},token,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
  }
@@ -58,7 +58,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
  function authenticate(token){const payload=verifyToken(token,signingSecret);if(payload.type!=='api')fail('INVALID_TOKEN','Invalid API token.');return payload;}
  async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);return Boolean(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now());}
  async function revokeSession(sid){if(!sid)return false;if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session revocation.');const session=await readSession(sid);if(!session||session.revoked)return false;const result=await removeSession(sid);if(result===false)fail('SESSION_STORAGE_FAILED','Could not revoke session.');return true;}
- async function listSessions(userId){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session management.');return [];}
+ async function listSessions(userId){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session management.');const ids=await sharedCache.get(SESSION_INDEX_PREFIX+userId);const sessions=[];for(const sid of Array.isArray(ids)?ids:[]){const session=await readSession(sid);if(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now())sessions.push({id:sid,createdAt:session.createdAt,lastSeenAt:session.lastSeenAt,expiresAt:session.expiresAt,email:session.email});}return sessions;}
  return {register,login,adminLogin,authenticate,isSessionActive,revokeSession,listSessions,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
 }
 module.exports={createAuthService,hashPassword,verifyPassword,createToken,verifyToken,verifyTotp};
