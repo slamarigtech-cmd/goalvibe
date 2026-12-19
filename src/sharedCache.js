@@ -96,7 +96,17 @@ async function getStale(key) {
   if (local) staleMemory.delete(key);
   return null;
 }
-async function increment(key, ttlSeconds = 86400) {\n  if (!validKey(key) || !redisConfigured || !redis) return null;\n  try {\n    const value = await redis.incr(key);\n    if (value === 1) await redis.expire(key, Math.max(1, ttlSeconds));\n    return Number(value);\n  } catch (error) {\n    console.warn('[cache] Redis increment failed:', error.message);\n    return null;\n  }\n}\nasync function singleFlight(key, loader) {
+async function increment(key, ttlSeconds = 86400) {
+  if (!validKey(key) || !redisConfigured || !redis) return null;
+  try {
+    const value = await redis.incr(key);
+    if (value === 1) await redis.expire(key, Math.max(1, ttlSeconds));
+    return Number(value);
+  } catch (error) {
+    console.warn('[cache] Redis increment failed:', error.message);
+    return null;
+  }
+}
   if (inFlight.has(key)) return inFlight.get(key);
   const promise = Promise.resolve().then(loader).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
