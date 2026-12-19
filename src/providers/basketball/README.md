@@ -1,0 +1,1 @@
+Basketball adapter: competitions, fixtures, live game clock, period scores, team/player box scores, standings and rankings. Do not infer unsupported box-score fields.
