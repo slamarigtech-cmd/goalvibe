@@ -61,7 +61,20 @@ function createPlatformRegistry({load=key=>sharedCache.get(key),save=(key,value)
   const rows=(await read(type)).filter(r=>(!q||[r.name,r.domain,r.packageId].some(v=>String(v||'').toLowerCase().includes(String(q).toLowerCase())))&&(!status||r.status===status));
   return{items:rows.slice(Math.max(0,offset),Math.max(0,offset)+Math.min(200,Math.max(1,Number(limit)||100))),total:rows.length};
  }
- async function authenticateApiClient(secret){\n  if(!secret||typeof secret!=='string')return null;\n  const hash=crypto.createHash('sha256').update(secret).digest('hex');\n  const clients=await read('api_clients');\n  const client=clients.find(row=>row.secretHash&&row.status==='active'&&row.secretHash.length===hash.length&&crypto.timingSafeEqual(Buffer.from(row.secretHash),Buffer.from(hash)));\n  if(!client)return null;\n  if(client.expiresAt&&Date.parse(client.expiresAt)<=Date.now())return null;\n  const day=new Date().toISOString().slice(0,10);\n  const count=await sharedCache.increment('goalvibe:api-usage:'+client.id+':'+day,86400);\n  if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API usage quota storage is unavailable.');\n  if(count>client.dailyQuota)fail('API_QUOTA_EXCEEDED','This API client has exceeded its daily request quota.');\n  return {sub:client.id,clientId:client.id,role:'API_CLIENT',type:'api_client',scopes:client.scopes||[],email:client.name};\n}\n async function create(type,input,actor){
+ async function authenticateApiClient(secret){
+  if(!secret||typeof secret!=='string')return null;
+  const hash=crypto.createHash('sha256').update(secret).digest('hex');
+  const clients=await read('api_clients');
+  const client=clients.find(row=>row.secretHash&&row.status==='active'&&row.secretHash.length===hash.length&&crypto.timingSafeEqual(Buffer.from(row.secretHash),Buffer.from(hash)));
+  if(!client)return null;
+  if(client.expiresAt&&Date.parse(client.expiresAt)<=Date.now())return null;
+  const day=new Date().toISOString().slice(0,10);
+  const count=await sharedCache.increment('goalvibe:api-usage:'+client.id+':'+day,86400);
+  if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API usage quota storage is unavailable.');
+  if(count>client.dailyQuota)fail('API_QUOTA_EXCEEDED','This API client has exceeded its daily request quota.');
+  return {sub:client.id,clientId:client.id,role:'API_CLIENT',type:'api_client',scopes:client.scopes||[],email:client.name};
+}
+ async function create(type,input,actor){
   if(type==='users'){
    const email=String(input?.email||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('INVALID_EMAIL','A valid email is required.');
    const users=await read('users');if(users[email])fail('USER_EXISTS','An account with this email already exists.');
