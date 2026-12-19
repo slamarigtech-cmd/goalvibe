@@ -70,11 +70,27 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     const day=new Date().toISOString().slice(0,10),count=await increment('goalvibe:marketplace:usage:'+key.id+':'+day,86400);
     if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','API quota storage is unavailable.');
     if(count>key.dailyQuota)fail('API_QUOTA_EXCEEDED','Daily API request quota exceeded.');
+    const minuteKey='goalvibe:marketplace:rate:'+key.id+':'+Math.floor(Date.now()/60000),minuteCount=await increment(minuteKey,60);
+    if(minuteCount===null)fail('API_QUOTA_STORE_UNAVAILABLE','API rate-limit storage is unavailable.');
+    if(minuteCount>key.requestsPerMinute)fail('API_RATE_LIMITED','API requests per minute limit exceeded.');
     return{sub:key.id,clientId:key.id,ownerUserId:key.userId,role:'API_CLIENT',type:'marketplace_api_key',scopes:key.scopes||[],email:key.name,sports:key.sports||['football']};
+  }
+  async function consumeAiPrediction(userId) {
+    const sub=await getSubscription(userId);
+    if(sub.status!=='active')fail('SUBSCRIPTION_INACTIVE','An active subscription is required for AI predictions.');
+    const plan=(await plans()).find(p=>p.id===sub.planId);
+    if(!plan||!plan.active||!plan.aiPredictions)fail('AI_UPGRADE_REQUIRED','AI predictions require an upgraded subscription plan.');
+    if(!plan.aiPredictionQuota)return true;
+    const period=plan.interval==='yearly'?String(new Date().getUTCFullYear()):plan.interval==='live'?new Date().toISOString().slice(0,10):new Date().toISOString().slice(0,7);
+    const ttl=plan.interval==='yearly'?366*86400:plan.interval==='live'?86400:32*86400;
+    const count=await increment('goalvibe:marketplace:ai-usage:'+userId+':'+period,ttl);
+    if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','AI prediction quota storage is unavailable.');
+    if(count>plan.aiPredictionQuota)fail('AI_PREDICTION_QUOTA_EXCEEDED','AI prediction allowance for this plan period has been used.');
+    return true;
   }
   async function assignUserPlan(userId,planId,durationDays,actor){return assignSubscription({userId,planId,durationDays},actor);}
   async function adminListSubscriptions(){const all=await subscriptions();return Object.values(all);}
   async function adminListKeys(){return(await read(KEYS_KEY,[])).map(({secretHash,...k})=>k);}
-  return{listPlans,savePlan,deletePlan,getSubscription,assignSubscription,assignUserPlan,adminListSubscriptions,adminListKeys,createKey,listKeys,revokeKey,authenticateKey};
+  return{listPlans,savePlan,deletePlan,getSubscription,assignSubscription,assignUserPlan,adminListSubscriptions,adminListKeys,createKey,listKeys,revokeKey,authenticateKey,consumeAiPrediction};
 }
 module.exports={createApiMarketplace,DEFAULT_PLANS};
