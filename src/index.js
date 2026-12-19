@@ -1,4 +1,5 @@
 require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
@@ -41,6 +42,8 @@ const {
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
+const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
+const platformRegistry = createPlatformRegistry();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -106,8 +109,20 @@ const youtubeClient = axios.create({
 });
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
+
+function authRateLimit(maxAttempts) {
+  return async (req,res,next) => {
+    const ipHash=crypto.createHash('sha256').update(String(req.ip||req.socket?.remoteAddress||'unknown')).digest('hex').slice(0,32);
+    const key='goalvibe:auth-rate:'+req.path.replace(/[^a-z0-9]/gi,'_')+':'+ipHash;
+    const count=await sharedCache.increment(key,900);
+    if(count===null)return res.status(503).json({error:'AUTH_RATE_LIMIT_UNAVAILABLE',message:'Authentication rate limiting is unavailable. Try again later.'});
+    if(count>maxAttempts)return res.status(429).json({error:'AUTH_RATE_LIMITED',message:'Too many authentication attempts. Wait 15 minutes and try again.'});
+    next();
+  };
+}
 
 function bearerToken(req) {
   const authorization = String(req.get('authorization') || '');
@@ -115,37 +130,96 @@ function bearerToken(req) {
   return String(req.get('x-api-key') || '').trim();
 }
 
-function requireApiToken(req, res, next) {
+function requiredApiScope(pathname) {
+  if (pathname.startsWith('/fixtures')) return 'fixtures.read';
+  if (pathname.startsWith('/teams')) return 'teams.read';
+  if (pathname.startsWith('/players')) return 'players.read';
+  if (pathname.includes('/standings')) return 'standings.read';
+  if (pathname.includes('/events')) return 'events.read';
+  if (pathname.includes('/statistics')) return 'statistics.read';
+  if (pathname.includes('/lineups')) return 'lineups.read';
+  if (pathname.startsWith('/news')) return 'news.read';
+  if (pathname.startsWith('/highlights')) return 'highlights.read';
+  return 'sports.read';
+}
+
+async function requireApiToken(req, res, next) {
   try {
-    req.auth = authService.authenticate(bearerToken(req));
+    if (!req.apiClientAuthenticated) {
+      const supplied = bearerToken(req);
+      try { req.auth = authService.authenticate(supplied); }
+      catch (jwtError) { req.auth = await platformRegistry.authenticateApiClient(supplied); if (!req.auth) throw jwtError; }
+    }
+    if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+      return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
+    }
+    if (req.auth.role === 'API_CLIENT') {
+      const scope = requiredApiScope(req.path);
+      if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
+        return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
+      }
+    }
     next();
   } catch (error) {
-    res.status(401).json({ error: 'invalid_api_token', message: error.message });
+    res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
   }
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   try {
     req.auth = authService.authenticate(bearerToken(req));
-    if (req.auth.role !== 'admin') throw new Error('Admin access is required.');
+    if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+    if (!['admin','OWNER','ADMINISTRATOR'].includes(req.auth.role)) throw new Error('Admin access is required.');
     next();
   } catch (error) {
     res.status(error.message === 'Admin access is required.' ? 403 : 401).json({
-      error: error.message === 'Admin access is required.' ? 'admin_required' : 'invalid_api_token',
+      error: error.message === 'Admin access is required.' ? 'admin_required' : (error.code || 'invalid_api_token'),
       message: error.message,
     });
   }
 }
 
+function requirePermission(permission) {
+  return async (req, res, next) => {
+    try {
+      req.auth = authService.authenticate(bearerToken(req));
+      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+        return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+      }
+      if (!hasPermission(req.auth.role, permission)) {
+        return res.status(403).json({ error:'permission_denied', message:'The account does not have the required permission.', requiredPermission:permission });
+      }
+      next();
+    } catch (error) {
+      return res.status(401).json({ error:error.code || 'invalid_api_token', message:error.message });
+    }
+  };
+}
+
 // Shared GET-response cache protects every read-only API category, not only live scores.
 // TTLs follow data volatility; Redis is optional, with process-memory fallback.
 app.use(async (req, res, next) => {
-  if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path)) return next();
+  if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path) || req.path === '/admin' || req.path.startsWith('/admin/')) return next();
   if (PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
     try {
-      req.auth = authService.authenticate(bearerToken(req));
+      const supplied = bearerToken(req);
+      try { req.auth = authService.authenticate(supplied); }
+      catch (jwtError) {
+        req.auth = await platformRegistry.authenticateApiClient(supplied);
+        if (!req.auth) throw jwtError;
+      }
+      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+        return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+      }
+      if (req.auth.role === 'API_CLIENT') {
+        const scope = requiredApiScope(req.path);
+        if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
+          return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
+        }
+        req.apiClientAuthenticated = true;
+      }
     } catch (error) {
-      return res.status(401).json({ error: 'invalid_api_token', message: error.message });
+      return res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
     }
   }
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
@@ -191,7 +265,7 @@ app.use(async (req, res, next) => {
   next();
 });
 
-app.post('/auth/register', async (req, res) => {
+app.post('/auth/register', authRateLimit(5), async (req, res) => {
   try {
     const result = await authService.register(req.body || {});
     res.status(201).json({ ...result, tokenType: 'Bearer' });
@@ -203,7 +277,7 @@ app.post('/auth/register', async (req, res) => {
   }
 });
 
-app.post('/auth/login', async (req, res) => {
+app.post('/auth/login', authRateLimit(10), async (req, res) => {
   try {
     const result = await authService.login(req.body || {});
     res.json({ ...result, tokenType: 'Bearer' });
@@ -261,16 +335,24 @@ app.delete('/admin/plans/:id', requireAdmin, (req, res) => {
   res.json({ plans: servicePlans });
 });
 
-app.post('/auth/admin/login', (req, res) => {
+app.post('/auth/admin/login', authRateLimit(5), async (req, res) => {
   try {
-    const result = authService.adminLogin(req.body || {});
-    res.json({ ...result, tokenType: 'Bearer' });
+    const result = await authService.adminLogin(req.body || {});
+    res.json(result);
   } catch (error) {
-    res.status(error.code === 'ADMIN_NOT_CONFIGURED' ? 503 : 401).json({
+    res.status(['ADMIN_NOT_CONFIGURED','ADMIN_MFA_NOT_CONFIGURED','PERSISTENT_STORAGE_REQUIRED','SESSION_STORAGE_FAILED','AUTH_SECRET_NOT_CONFIGURED'].includes(error.code) ? 503 : 401).json({
       error: error.code || 'admin_login_failed',
       message: error.message,
     });
   }
+});
+
+app.post('/auth/logout', async (req,res) => {
+  try {
+    const payload=authService.authenticate(bearerToken(req));
+    if(payload.sid) await authService.revokeSession(payload.sid);
+    res.json({success:true});
+  } catch(error) { res.status(401).json({error:error.code||'LOGOUT_FAILED',message:error.message}); }
 });
 
 app.post('/auth/firebase', async (req, res) => {
@@ -310,11 +392,48 @@ app.post('/auth/firebase', async (req, res) => {
   }
 });
 
-app.get('/admin/providers', requireAdmin, async (req, res) => {
+
+function registryError(res,error) {
+ const status=['INVALID_RECORD','INVALID_ID','INVALID_ROLE','INVALID_EMAIL','INVALID_PASSWORD','USER_EXISTS'].includes(error.code)?400
+  :error.code==='RECORD_NOT_FOUND'||error.code==='USER_NOT_FOUND'?404
+  :['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code)?503
+  :error.code==='OWNER_PROTECTED'?409:500;
+ return res.status(status).json({error:error.code||'PLATFORM_MANAGEMENT_FAILED',message:error.message});
+}
+app.get('/admin/roles',requirePermission('roles.manage'),(req,res)=>res.json({roles:PERMISSIONS}));
+for (const type of ['users','applications','websites','api_clients']) {
+ const permission=type==='users'?'users.read':type+'.read';
+ const manage=type==='users'?'users.manage':type+'.manage';
+ app.get('/admin/'+type,requirePermission(permission),async(req,res)=>{
+  try{res.json(await platformRegistry.list(type,{q:req.query.q,status:req.query.status,limit:req.query.limit,offset:req.query.offset}));}catch(e){registryError(res,e);}
+ });
+ app.post('/admin/'+type,requirePermission(manage),async(req,res)=>{
+  try{const record=await platformRegistry.create(type,req.body||{},req.auth||{});res.status(201).json({item:record,secret:record.secret||undefined});}catch(e){registryError(res,e);}
+ });
+ app.patch('/admin/'+type+'/:id',requirePermission(manage),async(req,res)=>{
+  try{res.json({item:await platformRegistry.update(type,req.params.id,req.body||{},req.auth||{})});}catch(e){registryError(res,e);}
+ });
+ app.delete('/admin/'+type+'/:id',requirePermission(manage),async(req,res)=>{
+  try{res.json(await platformRegistry.remove(type,req.params.id,req.auth||{}));}catch(e){registryError(res,e);}
+ });
+}
+app.get('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
+ try{res.json({sessions:await authService.listSessions(req.params.id)});}catch(e){registryError(res,e);}
+});
+app.delete('/admin/users/:id/sessions',requirePermission('users.manage'),async(req,res)=>{
+ try{const result=await authService.revokeUserSessions(req.params.id);const current=await sharedCache.get('goalvibe:admin:audit:v1');const saved=await sharedCache.set('goalvibe:admin:audit:v1',[{action:'user.sessions_revoked',targetType:'user',targetId:req.params.id,actor:req.auth.email||req.auth.sub,after:result,createdAt:new Date().toISOString()},...(Array.isArray(current)?current:[])].slice(0,2000),31536000,31536000);if(saved===false)return res.status(503).json({error:'AUDIT_WRITE_FAILED',message:'Session revocation audit could not be persisted.'});res.json(result);}catch(e){registryError(res,e);}
+});
+app.get('/me',requirePermission('profile.read'),async(req,res)=>{
+ try{res.json({user:await platformRegistry.selfProfile(req.auth.sub)});}catch(e){registryError(res,e);}
+});
+app.patch('/me',requirePermission('profile.update'),async(req,res)=>{
+ try{res.json({user:await platformRegistry.updateSelf(req.auth.sub,req.body||{})});}catch(e){registryError(res,e);}
+});
+\napp.get('/admin/providers', requirePermission('providers.read'), async (req, res) => {
   res.json(await providerConfig.getConfig());
 });
 
-app.post('/admin/providers', requireAdmin, async (req, res) => {
+app.post('/admin/providers', requirePermission('providers.manage'), async (req, res) => {
   try {
     const providerId = String(req.body?.providerId || req.body?.id || '').trim();
     const config = await providerConfig.setProvider(providerId, {
@@ -323,11 +442,11 @@ app.post('/admin/providers', requireAdmin, async (req, res) => {
     });
     res.json(config);
   } catch (error) {
-    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
   }
 });
 
-app.put('/admin/providers/order', requireAdmin, async (req, res) => {
+app.put('/admin/providers/order', requirePermission('providers.manage'), async (req, res) => {
   try {
     const config = await providerConfig.setOrder({
       primary: String(req.body?.primary || '').trim(),
@@ -335,11 +454,11 @@ app.put('/admin/providers/order', requireAdmin, async (req, res) => {
     });
     res.json(config);
   } catch (error) {
-    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
   }
 });
 
-app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
+app.put('/admin/providers/:providerId', requirePermission('providers.manage'), async (req, res) => {
   try {
     const config = await providerConfig.setProvider(req.params.providerId, {
       enabled: req.body?.enabled,
@@ -348,6 +467,86 @@ app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
     res.json(config);
   } catch (error) {
     res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+  }
+});
+
+
+const { createModuleConfigStore } = require('./modules/admin/moduleConfig');
+const { createManualSportsEventsStore } = require('./modules/sports/manualSportsEvents');
+const manualSportsEventsStore = createManualSportsEventsStore();
+const moduleConfigStore = createModuleConfigStore();
+
+app.get('/admin/modules', requirePermission('settings.manage'), async (req, res) => {
+  try {
+    const config = await moduleConfigStore.getConfig();
+    res.json({ catalog: moduleConfigStore.CATALOG, ...config });
+  } catch (error) {
+    res.status(500).json({ error: 'MODULE_CONFIG_READ_FAILED', message: error.message });
+  }
+});
+
+app.put('/admin/modules/:moduleId', requirePermission('settings.manage'), async (req, res) => {
+  try {
+    const config = await moduleConfigStore.updateModule(req.params.moduleId, req.body || {}, req.auth || {});
+    res.json({ catalog: moduleConfigStore.CATALOG, ...config });
+  } catch (error) {
+    const status = error.code === 'UNKNOWN_MODULE' ? 404
+      : ['PERSISTENT_STORAGE_REQUIRED', 'PERSISTENT_STORAGE_FAILED', 'AUDIT_WRITE_FAILED'].includes(error.code) ? 503
+      : error.code === 'INVALID_MODULE_CONFIG' ? 400 : 500;
+    res.status(status).json({ error: error.code || 'MODULE_UPDATE_FAILED', message: error.message });
+  }
+});
+
+app.get('/admin/audit-logs', requirePermission('audit.read'), async (req, res) => {
+  try {
+    const logs = await moduleConfigStore.getAuditLogs(req.query.limit);
+    res.json({ logs });
+  } catch (error) {
+    res.status(500).json({ error: 'AUDIT_LOG_READ_FAILED', message: error.message });
+  }
+});
+
+
+app.get('/admin/sports/events', requirePermission('events.read'), async (req, res) => {
+  try {
+    const events = await manualSportsEventsStore.list({
+      sport: req.query.sport, date: req.query.date, mode: req.query.mode,
+    });
+    res.json({ events, count: events.length, source: 'admin' });
+  } catch (error) {
+    res.status(503).json({ error: error.code || 'MANUAL_EVENTS_READ_FAILED', message: error.message });
+  }
+});
+
+app.post('/admin/sports/events', requirePermission('events.correct'), async (req, res) => {
+  try {
+    const event = await manualSportsEventsStore.create(req.body || {}, req.auth || {});
+    res.status(201).json({ event });
+  } catch (error) {
+    const status = error.code === 'INVALID_EVENT' ? 400
+      : error.code === 'PERSISTENT_STORAGE_REQUIRED' || error.code === 'PERSISTENT_STORAGE_FAILED' || error.code === 'AUDIT_WRITE_FAILED' ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_CREATE_FAILED', message: error.message });
+  }
+});
+
+app.put('/admin/sports/events/:eventId', requirePermission('events.correct'), async (req, res) => {
+  try {
+    const event = await manualSportsEventsStore.update(req.params.eventId, req.body || {}, req.auth || {});
+    res.json({ event });
+  } catch (error) {
+    const status = error.code === 'EVENT_NOT_FOUND' ? 404 : error.code === 'INVALID_EVENT' ? 400
+      : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_UPDATE_FAILED', message: error.message });
+  }
+});
+
+app.delete('/admin/sports/events/:eventId', requirePermission('events.correct'), async (req, res) => {
+  try {
+    res.json(await manualSportsEventsStore.remove(req.params.eventId, req.auth || {}));
+  } catch (error) {
+    const status = error.code === 'EVENT_NOT_FOUND' ? 404
+      : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500;
+    res.status(status).json({ error: error.code || 'MANUAL_EVENT_DELETE_FAILED', message: error.message });
   }
 });
 
@@ -2815,7 +3014,9 @@ async function handleSportsLive(req, res) {
       ...extraFootballFeeds,       // Highlightly and AllSportsAPI football backups
       ...providerFeeds.slice(1),   // SportAPI.ai tertiary football fallback
     ]);
-    const all = results.flat().map(normalizeSportsEventContract);
+    const manualEvents = await manualSportsEventsStore.list({ date: targetDate });
+    // Manual admin corrections are intentionally first so they win deduplication against provider copies.
+    const all = [...manualEvents, ...results.flat()].map(normalizeSportsEventContract);
     const scoped = date
       ? all.filter((event) => String(event.date || '').slice(0, 10) === date)
       : all;

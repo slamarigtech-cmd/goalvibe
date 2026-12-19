@@ -96,10 +96,21 @@ async function getStale(key) {
   if (local) staleMemory.delete(key);
   return null;
 }
+async function increment(key, ttlSeconds = 86400) {
+  if (!validKey(key) || !redisConfigured || !redis) return null;
+  try {
+    const value = await redis.incr(key);
+    if (value === 1) await redis.expire(key, Math.max(1, ttlSeconds));
+    return Number(value);
+  } catch (error) {
+    console.warn('[cache] Redis increment failed:', error.message);
+    return null;
+  }
+}
 async function singleFlight(key, loader) {
   if (inFlight.has(key)) return inFlight.get(key);
   const promise = Promise.resolve().then(loader).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
-module.exports = { get, set, getStale, singleFlight, getHealth, isSharedConfigured: () => redisConfigured };
+module.exports = { get, set, getStale, increment, singleFlight, getHealth, isSharedConfigured: () => redisConfigured };

@@ -36,7 +36,7 @@ function normalizeConfig(raw) {
   return { primary, backups, providers, updatedAt: raw.updatedAt || null };
 }
 
-function createProviderConfigStore({ load, save } = {}) {
+function createProviderConfigStore({ load, save, appendAudit, persistent = () => sharedCache.isSharedConfigured() } = {}) {
   const loadConfig = load || (() => sharedCache.get(CONFIG_KEY));
   const saveConfig = save || ((config) => sharedCache.set(CONFIG_KEY, config, 86400 * 365, 86400 * 365));
   let memoryConfig = null;
@@ -47,9 +47,19 @@ function createProviderConfigStore({ load, save } = {}) {
   }
 
   async function saveAndReturn(config) {
-    memoryConfig = normalizeConfig(config);
-    memoryConfig.updatedAt = new Date().toISOString();
-    await saveConfig(memoryConfig);
+    if (!persistent()) throw Object.assign(new Error('Redis-backed persistent storage is required before changing provider configuration.'), { code:'PERSISTENT_STORAGE_REQUIRED' });
+    const before = memoryConfig ? JSON.parse(JSON.stringify(memoryConfig)) : null;
+    const next = normalizeConfig(config);
+    next.updatedAt = new Date().toISOString();
+    const saved = await saveConfig(next);
+    if (saved === false) throw Object.assign(new Error('Provider configuration could not be persisted.'), { code:'PERSISTENT_STORAGE_FAILED' });
+    const audit = appendAudit || (async entry => {
+      const current = await sharedCache.get('goalvibe:admin:audit:v1');
+      return sharedCache.set('goalvibe:admin:audit:v1', [entry, ...(Array.isArray(current) ? current : [])].slice(0, 2000), 31536000, 31536000);
+    });
+    const audited = await audit({ action:'providers.configuration_updated', targetType:'provider_config', targetId:next.primary, actor:'admin', before, after:next, createdAt:next.updatedAt });
+    if (audited === false) throw Object.assign(new Error('Provider configuration audit record could not be persisted.'), { code:'AUDIT_WRITE_FAILED' });
+    memoryConfig = next;
     return memoryConfig;
   }
 

@@ -11,6 +11,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      # The checked-in lockfile currently omits dependencies already declared by
+      # package.json. Regenerate it in the clean runner before the deterministic
+      # npm ci install; keep this bridge until the lockfile is regenerated and
+      # committed from the project's supported Node/npm toolchain.
+      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
