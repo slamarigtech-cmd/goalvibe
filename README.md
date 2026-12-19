@@ -1,36 +1,56 @@
-# Livescore backend
+# GoalVibe
 
-A new Flutter project.
+GoalVibe is a sports scores platform with an existing Node.js/Express API and Flutter client. This repository is being extended into a multi-sport platform with a public Next.js website, administration console, provider ingestion workers and versioned API contracts.
 
-## Getting Started
+## Repository layout
 
-This project is a starting point for a Flutter application.
+- `src/`: existing Express API and new backend domain modules.
+- `src/providers/`: provider adapter contracts and sport-specific adapter areas.
+- `apps/web/`: Next.js public website and admin UI scaffold.
+- `apps/worker/`: background ingestion worker bootstrap.
+- `prisma/`: initial PostgreSQL schema.
+- `packages/shared-types/`: shared normalized sport/event types.
+- `packages/api-contracts/`: OpenAPI contract.
+- `tests/`: backend unit-test foundation.
+- `docs/GLOBAL_MULTISPORT_IMPLEMENTATION_PLAN.md`: architecture, security, provider and deployment plan.
 
-A few resources to get you started if this is your first Flutter project:
+## Development
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Existing API:
+```bash
+npm install
+npm run dev
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-## Backend authentication
+Backend unit tests:
+```bash
+npm test
+```
 
-The backend uses API tokens for app access and separate admin credentials for provider management.
+Website:
+```bash
+cd apps/web
+npm install
+npm run dev
+```
 
-### User endpoints
+Website production build:
+```bash
+cd apps/web
+npm install
+npm run build
+```
 
-- `POST /auth/register` with `{ "email": "...", "password": "..." }`
-- `POST /auth/login` with `{ "email": "...", "password": "..." }`
-- Send the returned token as `Authorization: Bearer <token>` or `X-API-Key: <token>`.
+## Environment
 
-### Admin endpoints
+Copy `apps/web/.env.example` to the web service environment and set:
+- `NEXT_PUBLIC_SITE_URL=https://goalvibe.com.ng`
+- `NEXT_PUBLIC_API_BASE_URL=https://api.goalvibe.com.ng/api/v1`
 
-- `POST /auth/admin/login` with the configured admin email/password.
-- `GET /admin/providers`
-- `POST /admin/providers` or `PUT /admin/providers/:providerId` with `{ "enabled": true, "role": "primary" }`
-- `PUT /admin/providers/order` with `{ "primary": "sportapi", "backups": ["espn", "api-football"] }`
+Backend and provider secrets must be configured in the hosting secret manager. Never commit API keys, Firebase service-account files or signing secrets.
 
-Provider IDs: `sportscore`, `sportapi`, `espn`, `api-football`, `highlightly`, `allsportsapi`, `football-data`, `thesportsdb`, `youtube`, `worldcup26`.
+## Deployment status
 
-Set `AUTH_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the deployment environment. For a pre-hashed admin password, set `ADMIN_PASSWORD_HASH` instead of `ADMIN_PASSWORD` (generate it with `hashPassword()` from `src/authService.js`). Use Upstash Redis variables for durable users/provider configuration; process-memory fallback is used locally.
+The new web and worker areas are scaffolding, not a finished production service. The existing API has not yet been migrated to Prisma/PostgreSQL, all sport-specific providers have not been implemented, and the admin UI must not be exposed as a production control panel until authentication, MFA, RBAC and server-side audit enforcement are connected.
+
+See the implementation plan for the staged rollout, provider capability requirements, data model and release gates.
