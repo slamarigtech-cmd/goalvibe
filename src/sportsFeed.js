@@ -64,10 +64,10 @@ function normalizeSportsEventContract(event) {
     !isFinished &&
     (event.isLive === true ||
       /(^|\s)(live|1h|2h|ht|et|pen)(\s|$)/.test(status));
-  const unavailable = ['postponed', 'cancelled', 'canceled', 'abandoned', 'suspended'].includes(status);
+  const unavailable = ['postponed', 'cancelled', 'canceled', 'abandoned', 'suspended', 'pst', 'canc', 'susp'].includes(status);
   const isUpcoming =
     event.isUpcoming === true ||
-    (!isLive && !isFinished && !unavailable);
+    (event.isUpcoming !== false && !isLive && !isFinished && !unavailable);
 
   return {
     ...event,
