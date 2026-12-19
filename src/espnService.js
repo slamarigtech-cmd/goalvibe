@@ -473,6 +473,40 @@ async function getLeagueBracket(leagueId) {
   return rounds;
 }
 
+
+/**
+ * Generic ESPN scoreboard for a sport/league pair. ESPN's public site API
+ * requires a league slug for most sport scoreboards.
+ */
+async function getSportScoreboard(sport, league, date) {
+  const safeSport = String(sport || '').toLowerCase();
+  const safeLeague = String(league || '').toLowerCase();
+  if (!/^[a-z0-9-]+$/.test(safeSport) || !/^[a-z0-9.-]+$/.test(safeLeague)) {
+    throw Object.assign(new Error('A valid ESPN sport and league slug are required.'), { code: 'INVALID_ARGUMENT' });
+  }
+  const params = {};
+  if (date && /^\d{8}$/.test(String(date))) params.dates = String(date);
+  const response = await axios.get(
+    `https://site.api.espn.com/apis/site/v2/sports/${safeSport}/${safeLeague}/scoreboard`,
+    { params, timeout: 12000 },
+  );
+  return response.data;
+}
+
+async function getSportMatchSummary(sport, league, eventId) {
+  const safeSport = String(sport || '').toLowerCase();
+  const safeLeague = String(league || '').toLowerCase();
+  const safeEventId = String(eventId || '');
+  if (!/^[a-z0-9-]+$/.test(safeSport) || !/^[a-z0-9.-]+$/.test(safeLeague) || !/^\d+$/.test(safeEventId)) {
+    throw Object.assign(new Error('A valid ESPN sport, league slug and event ID are required.'), { code: 'INVALID_ARGUMENT' });
+  }
+  const response = await axios.get(
+    `https://site.api.espn.com/apis/site/v2/sports/${safeSport}/${safeLeague}/summary`,
+    { params: { event: safeEventId }, timeout: 12000 },
+  );
+  return response.data;
+}
+
 module.exports = {
   getSportScoreboard,
   getSportMatchSummary,
