@@ -115,7 +115,7 @@ const youtubeClient = axios.create({
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
-app.use('/sports/data', createProviderDataRouter(providerConfig));
+app.use('/sports/data', requireApiToken, createProviderDataRouter(providerConfig));
 
 function authRateLimit(maxAttempts) {
   return async (req,res,next) => {
@@ -163,6 +163,8 @@ async function requireApiToken(req, res, next) {
       return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
     }
     if (req.auth.role === 'API_CLIENT') {
+      const sport = String(req.path.split('/').filter(Boolean)[0] || '').toLowerCase();
+      if (req.auth.sports && !req.auth.sports.includes('*') && !req.auth.sports.includes(sport)) return res.status(403).json({ error:'api_sport_denied', message:'This sport is not included in the API key plan.', sport });
       const scope = requiredApiScope(req.path);
       if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
         return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
@@ -216,6 +218,7 @@ app.use(async (req, res, next) => {
       try { req.auth = authService.authenticate(supplied); }
       catch (jwtError) {
         req.auth = await platformRegistry.authenticateApiClient(supplied);
+        if (!req.auth) req.auth = await apiMarketplace.authenticateKey(supplied);
         if (!req.auth) throw jwtError;
       }
       if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
