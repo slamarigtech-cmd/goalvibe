@@ -60,8 +60,32 @@ async function getData(provider,sport,resource,params={}) {
     }
   }
   if(id==='sportapi') {
-    if(resource==='matches') return {response:params.date?await sportApi.getFixturesByDate(params.date):await sportApi.getSportLiveEvents(sp)};
-    if(resource==='standings') return {response:await sportApi.getSportStandings(sp,params.id||params.slug)};
+    if(resource==='matches') {
+      if(sp==='football') return {response:params.date?await sportApi.getFixturesByDate(params.date):await sportApi.getSportLiveEvents(sp)};
+      const prefix=sp==='basketball'?'basketball':'hockey';
+      const path=params.mode==='live'?'/'+prefix+'/games/live':'/'+prefix+'/games/date/'+encodeURIComponent(params.date||new Date().toISOString().slice(0,10));
+      return await sportApi.requestSportApi(path,{...(params.league?{league:params.league}:{}),...(params.tz?{tz:params.tz}:{})});
+    }
+    if(resource==='standings') {
+      if(sp==='football') return {response:await sportApi.getSportStandings(sp,params.id||params.slug)};
+      const prefix=sp==='basketball'?'basketball':'hockey';
+      return sportApi.requestSportApi('/'+prefix+'/standings/'+encodeURIComponent(params.id||params.slug),{});
+    }
+    if(sp==='basketball'||sp==='hockey') {
+      const prefix=sp;
+      const routes={
+        match:'/'+prefix+'/games/'+encodeURIComponent(params.id),
+        statistics:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/stats',
+        events:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/events',
+        players:'/'+prefix+'/games/'+encodeURIComponent(params.id)+'/players',
+        teams:'/'+prefix+'/teams/'+encodeURIComponent(params.id),
+        leagues:'/'+prefix+'/leagues',
+        'head-to-head':'/'+prefix+'/games/h2h/'+encodeURIComponent(params.homeId)+'/'+encodeURIComponent(params.awayId)
+      };
+      const path=routes[resource];
+      if(!path) throw unsupported(id,sp,resource);
+      return sportApi.requestSportApi(path,params);
+    }
     const base='https://sportapi.ai/api';
     const paths={match:`/fixtures/${encodeURIComponent(params.id)}`,events:`/fixtures/${encodeURIComponent(params.id)}/events`,lineups:`/fixtures/${encodeURIComponent(params.id)}/lineups`,statistics:`/fixtures/${encodeURIComponent(params.id)}/stats`,leagues:'/leagues',topscorers:`/leagues/${encodeURIComponent(params.id)}/topscorers`,teams:`/teams/${encodeURIComponent(params.id)}`,squads:`/teams/${encodeURIComponent(params.id)}/squad`,players:`/players/${encodeURIComponent(params.slug||params.id)}`,'head-to-head':`/fixtures/h2h/${encodeURIComponent(params.homeId)}/${encodeURIComponent(params.awayId)}`};
     if(!process.env.SPORTAPI_KEY) throw Object.assign(new Error('SPORTAPI_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
