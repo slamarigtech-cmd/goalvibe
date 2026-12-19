@@ -3,7 +3,7 @@ import { Activity, ShieldCheck, Users, Boxes, Globe, KeyRound, ScrollText, Setti
 
 const sections = [
   { title: "Platform overview", description: "Service health, live data freshness and operational alerts.", href: "/admin", icon: Activity, status: "Overview" },
-  { title: "Sports & providers", description: "Sports catalogue, provider routing, fallback order and coverage.", href: "/admin/providers", icon: Radio, status: "Provider controls" },
+  { title: "Sports & providers", description: "Sports catalogue, provider routing, fallback order and coverage.", href: "/admin/sports", icon: Radio, status: "Live data operations" },
   { title: "Users & access", description: "Accounts, roles, suspensions, MFA enrolment and active sessions.", href: "/admin/users", icon: Users, status: "Access management" },
   { title: "Applications", description: "Register client apps, platform versions and application status.", href: "/admin/applications", icon: Boxes, status: "Registry" },
   { title: "Websites", description: "Manage registered sites, allowed origins and integration settings.", href: "/admin/websites", icon: Globe, status: "Registry" },
