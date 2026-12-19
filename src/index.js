@@ -351,6 +351,40 @@ app.put('/admin/providers/:providerId', requireAdmin, async (req, res) => {
   }
 });
 
+
+const { createModuleConfigStore } = require('./modules/admin/moduleConfig');
+const moduleConfigStore = createModuleConfigStore();
+
+app.get('/admin/modules', requireAdmin, async (req, res) => {
+  try {
+    const config = await moduleConfigStore.getConfig();
+    res.json({ catalog: moduleConfigStore.CATALOG, ...config });
+  } catch (error) {
+    res.status(500).json({ error: 'MODULE_CONFIG_READ_FAILED', message: error.message });
+  }
+});
+
+app.put('/admin/modules/:moduleId', requireAdmin, async (req, res) => {
+  try {
+    const config = await moduleConfigStore.updateModule(req.params.moduleId, req.body || {}, req.auth || {});
+    res.json({ catalog: moduleConfigStore.CATALOG, ...config });
+  } catch (error) {
+    const status = error.code === 'UNKNOWN_MODULE' ? 404
+      : error.code === 'PERSISTENT_STORAGE_REQUIRED' ? 503
+      : error.code === 'INVALID_MODULE_CONFIG' ? 400 : 500;
+    res.status(status).json({ error: error.code || 'MODULE_UPDATE_FAILED', message: error.message });
+  }
+});
+
+app.get('/admin/audit-logs', requireAdmin, async (req, res) => {
+  try {
+    const logs = await moduleConfigStore.getAuditLogs(req.query.limit);
+    res.json({ logs });
+  } catch (error) {
+    res.status(500).json({ error: 'AUDIT_LOG_READ_FAILED', message: error.message });
+  }
+});
+
 app.use(PROTECTED_API_PREFIXES, requireApiToken);
 
 // ─── League ID Maps ───────────────────────────────────────────────────────────
