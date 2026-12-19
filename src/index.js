@@ -42,6 +42,7 @@ const {
 const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
+const { createProviderDataRouter } = require('./providerDataRouter');
 const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
 const platformRegistry = createPlatformRegistry();
 
@@ -112,6 +113,7 @@ const youtubeClient = axios.create({
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
+app.use('/sports/data', createProviderDataRouter(providerConfig));
 
 function authRateLimit(maxAttempts) {
   return async (req,res,next) => {
