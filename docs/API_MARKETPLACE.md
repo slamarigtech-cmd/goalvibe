@@ -38,7 +38,7 @@ Admins can assign a plan to a user by account ID and set a duration override. Th
 
 ## AI predictions
 
-Existing `GET /predictions/today` and `GET /predictions/:fixtureId` routes now require an active plan with AI predictions enabled. The configured plan quota is enforced per day for live-time plans, per month for monthly plans and per year for yearly plans. Owner/administrator accounts bypass this user entitlement check.
+Existing `GET /predictions/today` and `GET /predictions/:fixtureId` routes now require an active plan with AI predictions enabled. The configured plan quota is enforced for lifetime plans (total allowance), per month for monthly plans and per year for yearly plans. Owner/administrator accounts bypass this user entitlement check.
 
 The developer dashboard shows whether AI predictions are enabled and the configured allowance. Plans are entitlement configuration only; this implementation does not process payments or create checkout sessions. Payment integration must be connected before self-service paid upgrades can be activated.
 
