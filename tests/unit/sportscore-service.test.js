@@ -51,3 +51,19 @@ test('ignores malformed records and unknown envelopes', () => {
   assert.equal(normalizeMatch({ home_team: 'A', away_team: 'B', date: 'not-a-date' }), null);
   assert.deepEqual(extractMatches({ unexpected: [] }), []);
 });
+
+test('normalizes nested fixture endpoint records with teams, league and status', () => {
+  const event = normalizeMatch({ id: 'fixture-456', fixture: { date: '2026-12-20T15:00:00Z', status: { short: 'NS', long: 'Not Started' } }, teams: { home: { name: 'Home United', logo: 'https://img.example/home.png' }, away: { name: 'Away City', logo: 'https://img.example/away.png' } }, league: { name: 'Premier Test League' }, goals: { home: null, away: null } });
+  assert.equal(event.homeName, 'Home United');
+  assert.equal(event.awayName, 'Away City');
+  assert.equal(event.league, 'Premier Test League');
+  assert.equal(event.isUpcoming, true);
+  assert.equal(event.isLive, false);
+});
+
+test('normalizes nested fixture status and scores for a live match', () => {
+  const event = normalizeMatch({ id: 'fixture-live', fixture: { date: '2026-12-20T15:00:00Z', status: { short: '2H', long: 'Second Half' } }, teams: { home: { name: 'Home FC' }, away: { name: 'Away FC' } }, goals: { home: 2, away: 1 } });
+  assert.equal(event.isLive, true);
+  assert.equal(event.homeScore, '2');
+  assert.equal(event.awayScore, '1');
+});
