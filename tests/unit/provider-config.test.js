@@ -39,3 +39,10 @@ test('backup ordering is rejected in single-provider mode', async () => {
   const store=createProviderConfigStore({load:async()=>null,save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
   await assert.rejects(()=>store.setOrder({primary:'espn',backups:['sportapi']}),{code:'BACKUPS_NOT_SUPPORTED'});
 });
+
+test('disabling a different provider does not disable the selected provider', async () => {
+  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',providers:{sportscore:{enabled:true}}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+  const config=await store.setProvider('espn',{enabled:false});
+  assert.equal(config.primary,'sportscore');
+  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['sportscore']);
+});
