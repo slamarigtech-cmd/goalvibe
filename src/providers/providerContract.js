@@ -9,7 +9,7 @@ export function assertProviderAdapter(adapter) {
   }
   if (typeof adapter.id !== "string" || !adapter.id.trim()) throw new TypeError("Provider adapter id must be a non-empty string");
   for (const method of required.slice(2)) {
-    if (typeof adapter[method] !== "function") throw new TypeError(`Provider adapter ${key} must be a function`);
+    if (typeof adapter[method] !== "function") throw new TypeError(`Provider adapter ${method} must be a function`);
   }
   return adapter;
 }
