@@ -474,6 +474,8 @@ async function getLeagueBracket(leagueId) {
 }
 
 module.exports = {
+  getSportScoreboard,
+  getSportMatchSummary,
   MAJOR_LEAGUES,
   normalizeEspnEvent,
   getLiveFixtures,
