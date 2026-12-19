@@ -28,7 +28,7 @@ Open `/admin/marketplace` after signing in at `/admin`.
 
 Admins can create, edit and remove plans with:
 - Price and currency.
-- Live-time, monthly, yearly or custom interval and duration in days.
+- Lifetime, monthly, yearly or custom interval and duration in days.
 - Daily request quota and per-minute rate limit.
 - Maximum active API keys.
 - Allowed sports and API scopes.
