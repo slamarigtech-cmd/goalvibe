@@ -200,7 +200,7 @@ app.use(async (req, res, next) => {
         return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
       }
       if (req.auth.role === 'API_CLIENT') {
-        const scope = req.path.startsWith('/fixtures') ? 'fixtures.read' : req.path.startsWith('/teams') ? 'teams.read' : 'sports.read';
+        const scope = requiredApiScope(req.path);
         if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
           return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
         }
