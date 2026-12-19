@@ -43,3 +43,25 @@ test('normalization ignores unknown module keys and unsafe settings shapes', () 
   assert.equal(config.modules.extra, undefined);
   assert.deepEqual(config.modules.sports.settings, {});
 });
+
+
+test('module registry fails closed if persistent writes fail', async () => {
+  const store = createModuleConfigStore({
+    load: async () => defaultConfig(),
+    save: async () => false,
+    appendAudit: async () => true,
+    persistent: () => true
+  });
+  await assert.rejects(store.updateModule('analytics', { enabled: false }), { code: 'PERSISTENT_STORAGE_FAILED' });
+});
+
+test('module registry reports an audit write failure', async () => {
+  let saved = defaultConfig();
+  const store = createModuleConfigStore({
+    load: async () => saved,
+    save: async (value) => { saved = value; },
+    appendAudit: async () => false,
+    persistent: () => true
+  });
+  await assert.rejects(store.updateModule('analytics', { enabled: false }), { code: 'AUDIT_WRITE_FAILED' });
+});
