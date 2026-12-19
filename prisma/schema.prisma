@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EventStatus {
+  SCHEDULED
+  LIVE
+  HALFTIME
+  COMPLETED
+  POSTPONED
+  CANCELLED
+  SUSPENDED
+  UNKNOWN
+}
+
+enum UserRole {
+  OWNER
+  ADMINISTRATOR
+  SPORTS_EDITOR
+  DATA_OPERATOR
+  SUPPORT
+  ANALYST
+  USER
+}
+
+model Sport {
+  id          String        @id @default(cuid())
+  code        String        @unique
+  name        String
+  active      Boolean       @default(true)
+  metadata    Json?
+  competitions Competition[]
+  events      Event[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Country {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  name         String
+  competitions Competition[]
+}
+
+model Competition {
+  id          String   @id @default(cuid())
+  sportId     String
+  countryId   String?
+  name        String
+  slug        String   @unique
+  logo        String?
+  active      Boolean  @default(true)
+  sport       Sport    @relation(fields: [sportId], references: [id])
+  country     Country? @relation(fields: [countryId], references: [id])
+  seasons     Season[]
+  events      Event[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([sportId, countryId])
+}
+
+model Season {
+  id            String      @id @default(cuid())
+  competitionId String
+  name          String
+  startDate     DateTime?
+  endDate       DateTime?
+  current       Boolean     @default(false)
+  competition   Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  events        Event[]
+  @@unique([competitionId, name])
+}
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  shortName   String?
+  logo        String?
+  countryCode String?
+  metadata    Json?
+  participants EventParticipant[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Athlete {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  image       String?
+  nationality String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Event {
+  id            String      @id @default(cuid())
+  sportId       String
+  competitionId String?
+  seasonId      String?
+  name          String?
+  startTime     DateTime
+  status        EventStatus @default(UNKNOWN)
+  score         Json?
+  sportData     Json?
+  sourceFreshAt DateTime?
+  sport         Sport       @relation(fields: [sportId], references: [id])
+  competition   Competition? @relation(fields: [competitionId], references: [id])
+  season        Season?     @relation(fields: [seasonId], references: [id])
+  participants  EventParticipant[]
+  mappings      ProviderMapping[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  @@index([sportId, status, startTime])
+  @@index([competitionId, startTime])
+}
+
+model EventParticipant {
+  id       String  @id @default(cuid())
+  eventId  String
+  teamId   String?
+  name     String
+  side     String
+  score    Json?
+  event    Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  team     Team?   @relation(fields: [teamId], references: [id])
+  @@index([eventId, side])
+}
+
+model Provider {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  enabled      Boolean  @default(false)
+  priority     Int      @default(100)
+  capabilities Json?
+  secretRef    String?
+  lastSuccess  DateTime?
+  lastFailure  DateTime?
+  mappings     ProviderMapping[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ProviderMapping {
+  id              String   @id @default(cuid())
+  providerId      String
+  eventId         String
+  externalId      String
+  sourceUpdatedAt DateTime?
+  fetchedAt       DateTime @default(now())
+  provider        Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  event           Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  @@unique([providerId, externalId])
+  @@index([eventId])
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  passwordHash String
+  displayName  String?
+  role         UserRole    @default(USER)
+  active       Boolean     @default(true)
+  mfaEnabled   Boolean     @default(false)
+  favourites   Favourite[]
+  auditLogs    AdminAuditLog[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Favourite {
+  id        String   @id @default(cuid())
+  userId    String
+  targetType String
+  targetId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([userId, targetType, targetId])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  reason     String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+}
