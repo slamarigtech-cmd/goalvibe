@@ -33,10 +33,9 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   const sid=crypto.randomUUID(),now=new Date().toISOString();
   const session={sid,userId:String(user.id||'admin'),email:user.email,role,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
   if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not create a persistent session.');
-  const indexKey=SESSION_INDEX_PREFIX+session.userId;
-  const current=await sharedCache.get(indexKey);
+  const current=await readSessionIndex(session.userId);
   const sessionIds=[sid,...(Array.isArray(current)?current:[])].slice(0,30);
-  if(await sharedCache.set(indexKey,sessionIds,SESSION_TTL,SESSION_TTL)===false){await removeSession(sid);fail('SESSION_STORAGE_FAILED','Could not persist the session index.');}
+  if(await writeSessionIndex(session.userId,sessionIds)===false){await removeSession(sid);fail('SESSION_STORAGE_FAILED','Could not persist the session index.');}
   const token=createToken({sub:session.userId,email:session.email,role,type:'api',sid},signingSecret,ACCESS_TTL);
   return {user:{id:session.userId,email:session.email,role},token,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
  }
