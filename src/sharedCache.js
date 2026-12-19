@@ -107,6 +107,7 @@ async function increment(key, ttlSeconds = 86400) {
     return null;
   }
 }
+async function singleFlight(key, loader) {
   if (inFlight.has(key)) return inFlight.get(key);
   const promise = Promise.resolve().then(loader).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
