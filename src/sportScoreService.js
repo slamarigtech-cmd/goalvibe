@@ -46,10 +46,12 @@ function scoreValue(value, side) {
 function normalizeMatch(match) {
   if (!match || typeof match !== 'object') return null;
 
-  const statusObject = match.status && typeof match.status === 'object' ? match.status : {};
+  const fixture = match.fixture && typeof match.fixture === 'object' ? match.fixture : {};
+  const statusValue = match.status ?? fixture.status;
+  const statusObject = statusValue && typeof statusValue === 'object' ? statusValue : {};
   const rawStatus = String(
     statusObject.state || statusObject.short || statusObject.code ||
-    statusObject.name || match.status_state || match.status || ''
+    statusObject.name || match.status_state || (typeof statusValue === 'string' ? statusValue : '') || ''
   ).toLowerCase().replace(/[ -]+/g, '_');
   const statusText = String(
     match.status_text || statusObject.description || statusObject.long ||
@@ -69,11 +71,11 @@ function normalizeMatch(match) {
   const isUpcoming = !isLive && !isFinished && !unavailable;
 
   const date = match.time || match.date || match.kickoff || match.kickoff_time ||
-    match.start_time || match.startTime || match.datetime || match.startDate || null;
-  const homeTeam = match.home_team || match.homeTeam || match.home || match.teams?.home || {};
-  const awayTeam = match.away_team || match.awayTeam || match.away || match.teams?.away || {};
-  const homeName = teamName(homeTeam) || String(match.home_name || match.homeName || '').trim();
-  const awayName = teamName(awayTeam) || String(match.away_name || match.awayName || '').trim();
+    match.start_time || match.startTime || match.datetime || match.startDate || fixture.date || null;
+  const homeTeam = match.home_team || match.homeTeam || match.home || match.teams?.home || fixture.teams?.home || {};
+  const awayTeam = match.away_team || match.awayTeam || match.away || match.teams?.away || fixture.teams?.away || {};
+  const homeName = teamName(homeTeam) || String(match.home_name || match.homeName || fixture.homeName || '').trim();
+  const awayName = teamName(awayTeam) || String(match.away_name || match.awayName || fixture.awayName || '').trim();
   if (!homeName || !awayName || !date || !Number.isFinite(Date.parse(date))) return null;
 
   const matchUrlRaw = match.url || match.match_url || match.matchUrl || null;
@@ -81,15 +83,15 @@ function normalizeMatch(match) {
   if (matchUrlRaw) {
     try { matchUrl = new URL(matchUrlRaw, SPORT_SCORE_BASE_URL).toString(); } catch (_) { /* ignore invalid provider URL */ }
   }
-  const slug = match.slug || match.match_slug || match.id || match.match_id || null;
+  const slug = match.slug || match.match_slug || match.id || match.match_id || fixture.id || null;
   const providerKey = matchUrl || String(slug || `${homeName}-${awayName}-${date}`);
   const hash = crypto.createHash('sha1').update(providerKey).digest();
   const providerFixtureId = 100000000 + (hash.readUInt32BE(0) % 900000000);
 
-  const score = match.score || match.scores || {};
+  const score = match.score || match.scores || match.goals || fixture.score || {};
   const homeScore = match.home_score ?? match.homeScore ?? scoreValue(score, 'home');
   const awayScore = match.away_score ?? match.awayScore ?? scoreValue(score, 'away');
-  const competition = match.competition || match.league || match.tournament || '';
+  const competition = match.competition || match.league || match.tournament || fixture.league || '';
   const leagueName = typeof competition === 'string'
     ? competition
     : String(competition.name || competition.title || competition.shortName || '');
@@ -149,4 +151,14 @@ async function getFootballMatches(limit = 50) {
   return matches.map(normalizeMatch).filter(Boolean);
 }
 
-module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, normalizeMatch, extractMatches };
+async function getFootballFixtures(date, status, limit = 100) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date || ''))) throw new TypeError('SportScore fixture date must use YYYY-MM-DD.');
+  if (status && !['live', 'finished', 'upcoming'].includes(status)) throw new TypeError('Invalid SportScore fixture status.');
+  const params = { sport: 'football', date, limit: Math.min(Math.max(Number(limit) || 100, 1), 100), src: 'goalvibe' };
+  if (status) params.status = status;
+  const response = await client.get('/api/v1/fixtures/', { params });
+  const matches = extractMatches(response.data);
+  if (!matches.length && response.data && typeof response.data === 'object' && !['matches', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) throw new Error('SportScore fixtures endpoint returned an unrecognised response envelope.');
+  return matches.map(normalizeMatch).filter(Boolean);
+}
+module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
