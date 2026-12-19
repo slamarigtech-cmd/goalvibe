@@ -27,7 +27,7 @@ const endpoints = [
   ["POST","/admin/api_clients","Create a scoped API client; secret is returned once."],
   ["PATCH","/admin/api_clients/:id","Update API client scopes or quotas."],
   ["DELETE","/admin/api_clients/:id","Revoke an API client."],
-  ["GET","/admin/roles","Read role-to-permission assignments."]
+  ["GET","/admin/roles","Read role-to-permission assignments."],
   ["GET","/sports/live","Retrieve normalized automatic and admin-managed sports events."],
   ["GET","/admin/sports/events","List manually managed sports fixtures (administrator)."],
   ["POST","/admin/sports/events","Create a manually managed fixture or correction (administrator)."],
