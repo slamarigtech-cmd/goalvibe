@@ -66,10 +66,11 @@ function createProviderConfigStore({ load, save, appendAudit, persistent = () =>
     if (!DATA_PROVIDERS.includes(providerId)) throw Object.assign(new Error('Unknown or non-feed provider.'), { code:'UNKNOWN_PROVIDER' });
     const current = await getConfig();
     const enable = patch.enabled === undefined ? true : patch.enabled === true;
+    const selected = enable ? providerId : (current.primary === providerId ? null : current.primary);
     const next = defaultConfig();
     for (const id of PROVIDERS) next.providers[id] = { enabled: false, role: 'disabled' };
-    next.primary = enable ? providerId : null;
-    if (enable) next.providers[providerId] = { enabled: true, role: 'primary' };
+    next.primary = selected;
+    if (selected) next.providers[selected] = { enabled: true, role: 'primary' };
     return saveAndReturn(next);
   }
 
