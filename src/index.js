@@ -120,11 +120,10 @@ function bearerToken(req) {
 
 async function requireApiToken(req, res, next) {
   try {
-    const supplied = bearerToken(req);
-    try { req.auth = authService.authenticate(supplied); }
-    catch (jwtError) {
-      req.auth = await platformRegistry.authenticateApiClient(supplied);
-      if (!req.auth) throw jwtError;
+    if (!req.apiClientAuthenticated) {
+      const supplied = bearerToken(req);
+      try { req.auth = authService.authenticate(supplied); }
+      catch (jwtError) { req.auth = await platformRegistry.authenticateApiClient(supplied); if (!req.auth) throw jwtError; }
     }
     if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
       return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
@@ -186,6 +185,13 @@ app.use(async (req, res, next) => {
       }
       if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
         return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+      }
+      if (req.auth.role === 'API_CLIENT') {
+        const scope = req.path.startsWith('/fixtures') ? 'fixtures.read' : req.path.startsWith('/teams') ? 'teams.read' : 'sports.read';
+        if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
+          return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
+        }
+        req.apiClientAuthenticated = true;
       }
     } catch (error) {
       return res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
