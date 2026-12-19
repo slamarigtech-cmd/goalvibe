@@ -1,0 +1,1 @@
+Hockey adapter: leagues, fixtures, period scores, penalties, player statistics and standings. Document supported hockey variant.

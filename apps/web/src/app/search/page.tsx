@@ -1,0 +1,3 @@
+"use client";
+import {useState} from "react";
+export default function SearchPage(){const [q,setQ]=useState("");return <main className="container" style={{padding:"36px 0"}}><h1>Search GoalVibe</h1><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search teams, players, leagues or matches" style={{width:"100%",maxWidth:600,padding:15,borderRadius:10,border:"1px solid #29415e",background:"#0d1b2d",color:"white"}}/><p className="muted">Search API integration will be connected in the backend phase.</p></main>}

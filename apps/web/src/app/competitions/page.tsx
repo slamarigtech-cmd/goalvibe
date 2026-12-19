@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function CompetitionsPage(){return <main className="container" style={{padding:"36px 0"}}><Link href="/">← GoalVibe</Link><h1>Competitions</h1><div className="panel" style={{padding:22}}>Competition catalogue will be populated from verified provider feeds and the GoalVibe database.</div></main>}

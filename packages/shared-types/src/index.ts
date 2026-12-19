@@ -1,0 +1,4 @@
+export type SportCode = "football"|"basketball"|"tennis"|"cricket"|"baseball"|"hockey"|"rugby"|"volleyball"|"motorsport"|"other";
+export type EventStatus = "scheduled"|"live"|"halftime"|"completed"|"postponed"|"cancelled"|"suspended"|"unknown";
+export interface ProviderProvenance { providerId:string; externalId:string; fetchedAt:string; sourceUpdatedAt?:string; }
+export interface NormalizedEvent { id:string; sport:SportCode; competitionId?:string; startTime:string; status:EventStatus; participants:Array<{id?:string;name:string;side:"home"|"away"|"participant"}>; score?:Record<string,number|string|null>; provenance:ProviderProvenance[]; }

@@ -1,0 +1,2 @@
+# Auth module
+Production requirements: mandatory stable signing secret, modern password hashing, rotating refresh tokens, session revocation, MFA for privileged roles, login throttling and audit events.

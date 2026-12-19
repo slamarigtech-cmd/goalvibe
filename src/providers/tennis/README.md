@@ -1,0 +1,1 @@
+Tennis adapter: tournaments, draws, fixtures, live set/game scores, serving state, match statistics and rankings.

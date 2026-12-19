@@ -1,0 +1,2 @@
+# Tests
+Add unit tests for sport normalizers and status transitions, provider contract tests using sanitized fixtures, API integration tests with PostgreSQL/Redis, admin RBAC tests and browser end-to-end tests. No live provider secret should be required in CI.

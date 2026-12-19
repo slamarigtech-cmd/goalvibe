@@ -1,0 +1,2 @@
+# Events module
+Owns canonical event lifecycle, participants, period/innings/set scores, event incidents and provider provenance. Sport-specific score structures must not be flattened into football-only fields.

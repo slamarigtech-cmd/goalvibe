@@ -1,0 +1,2 @@
+# Provider adapters
+Implement the shared provider contract and sport-specific normalizers here. A provider may be selected only for a capability it demonstrably supports. Keep raw payloads out of public responses and redact secrets in logs.

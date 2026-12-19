@@ -1,0 +1,1 @@
+Baseball adapter: leagues, fixtures, inning-by-inning scores, box scores, team/player statistics and standings.

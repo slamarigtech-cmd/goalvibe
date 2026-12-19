@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default async function TeamPage({params}:{params:Promise<{slug:string}>}){const {slug}=await params;return <main className="container" style={{padding:"36px 0"}}><Link href="/">← GoalVibe</Link><h1>Team profile</h1><p className="muted">{slug}</p><div className="panel" style={{padding:22}}>Team profile and recent events will be loaded from the API.</div></main>}

@@ -1,0 +1,1 @@
+Football adapter contract: fixtures, live events, results, standings, incidents, lineups and match statistics. Preserve current SportScore, ESPN, SportAPI and football-data integrations; map external IDs to canonical event IDs.
