@@ -153,7 +153,7 @@ async function getFootballMatches(limit = 50) {
 }
 
 async function getFootballFixtures(date, status, limit = 100) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date || ''))) throw new TypeError('SportScore fixture date must use YYYY-MM-DD.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new TypeError('SportScore fixture date must use YYYY-MM-DD.');
   if (status && !['live', 'finished', 'upcoming'].includes(status)) throw new TypeError('Invalid SportScore fixture status.');
   const params = { sport: 'football', date, limit: Math.min(Math.max(Number(limit) || 100, 1), 100), src: 'goalvibe' };
   if (status) params.status = status;
