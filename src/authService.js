@@ -17,6 +17,7 @@ function base32Decode(input){const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';l
 function verifyTotp(secret,token,now=Date.now()){if(!/^\d{6}$/.test(String(token||'')))return false;let key;try{key=base32Decode(secret);}catch{return false;}const counter=Math.floor(now/30000);for(let drift=-1;drift<=1;drift++){const buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(counter+drift));const h=crypto.createHmac('sha1',key).update(buf).digest();const offset=h[h.length-1]&15;const value=(h.readUInt32BE(offset)&0x7fffffff)%1000000;if(String(value).padStart(6,'0')===String(token))return true;}return false;}
 function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,deleteSession,loadSessionIndex,saveSessionIndex,persistent=()=>sharedCache.isSharedConfigured()}={}){
  const signingSecret=secret||process.env.AUTH_SECRET;
+ function assertSigningSecret(){if(!signingSecret||String(signingSecret).length<32)fail('AUTH_SECRET_NOT_CONFIGURED','AUTH_SECRET must be configured with at least 32 characters.');}
  const load=loadUsers||(()=>sharedCache.get(USERS_KEY));
  const save=saveUsers||((users)=>sharedCache.set(USERS_KEY,users,31536000,31536000));
  const readSession=loadSession||((sid)=>sharedCache.get(SESSION_PREFIX+sid));
@@ -39,6 +40,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   return {user:{id:session.userId,email:session.email,role},token,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
  }
  async function register({email,password}={}){
+  assertSigningSecret();
   const normalizedEmail=normalizeEmail(email);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))fail('INVALID_EMAIL','A valid email is required.');
   if(typeof password!=='string'||password.length<8)fail('INVALID_PASSWORD','Password must contain at least 8 characters.');
   const users=await getUsers();if(users[normalizedEmail])fail('USER_EXISTS','An account with this email already exists.');
@@ -46,12 +48,14 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   users[normalizedEmail]=user;await saveUserMap(users);return issueSession(user,'USER');
  }
  async function login({email,password,otp}={}){
+  assertSigningSecret();
   const normalizedEmail=normalizeEmail(email),users=await getUsers(),user=users[normalizedEmail];
   if(!user||user.status&&user.status!=='active'||!verifyPassword(password,user.passwordHash))fail('INVALID_CREDENTIALS','Invalid email or password.');
   if(user.mfaEnabled&&(!user.mfaSecret||!verifyTotp(user.mfaSecret,otp)))fail('MFA_REQUIRED','A valid authenticator code is required.');
   return issueSession(user,user.role||'USER');
  }
  async function adminLogin({email,password,otp}={}){
+  assertSigningSecret();
   const adminEmail=normalizeEmail(process.env.ADMIN_EMAIL),configuredHash=process.env.ADMIN_PASSWORD_HASH,configuredPassword=process.env.ADMIN_PASSWORD,totpSecret=process.env.ADMIN_TOTP_SECRET;
   if(!adminEmail||(!configuredHash&&!configuredPassword))fail('ADMIN_NOT_CONFIGURED','Admin credentials are not configured.');
   if(!totpSecret)fail('ADMIN_MFA_NOT_CONFIGURED','Set ADMIN_TOTP_SECRET before enabling administrator sign-in.');
@@ -62,7 +66,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   return issueSession({id:'admin',email:adminEmail},'OWNER');
  }
  function authenticate(token){const payload=verifyToken(token,signingSecret);if(payload.type!=='api')fail('INVALID_TOKEN','Invalid API token.');return payload;}
- async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);return Boolean(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now());}
+ async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())return false;if(session.userId!=='admin'){const users=await getUsers();const user=Object.values(users).find(row=>row?.id===session.userId);if(!user||(user.status&&user.status!=='active')||String(user.role||'USER').toUpperCase()!==String(session.role||'USER').toUpperCase())return false;}return true;}
  async function revokeSession(sid){if(!sid)return false;if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session revocation.');const session=await readSession(sid);if(!session||session.revoked)return false;const result=await removeSession(sid);if(result===false)fail('SESSION_STORAGE_FAILED','Could not revoke session.');return true;}
  async function listSessions(userId){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session management.');const ids=await readSessionIndex(userId);const sessions=[];for(const sid of Array.isArray(ids)?ids:[]){const session=await readSession(sid);if(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now())sessions.push({id:sid,createdAt:session.createdAt,lastSeenAt:session.lastSeenAt,expiresAt:session.expiresAt,email:session.email});}return sessions;}
  async function revokeUserSessions(userId){const sessions=await listSessions(userId);let revoked=0;for(const session of sessions){if(await revokeSession(session.id))revoked++;}return{revoked};}
