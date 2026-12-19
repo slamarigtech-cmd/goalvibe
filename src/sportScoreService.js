@@ -159,7 +159,7 @@ async function getFootballFixtures(date, status, limit = 100) {
   if (status) params.status = status;
   const response = await client.get('/api/v1/fixtures/', { params });
   const matches = extractMatches(response.data);
-  if (!matches.length && response.data && typeof response.data === 'object' && !['matches', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) throw new Error('SportScore fixtures endpoint returned an unrecognised response envelope.');
+  if (!matches.length && response.data && typeof response.data === 'object' && !['matches', 'fixtures', 'data', 'response', 'results'].some((key) => Array.isArray(response.data[key]))) throw new Error('SportScore fixtures endpoint returned an unrecognised response envelope.');
   return matches.map(normalizeMatch).filter(Boolean);
 }
 module.exports = { SPORT_SCORE_BASE_URL, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
