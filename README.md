@@ -56,6 +56,10 @@ The new web and worker areas are scaffolding, not a finished production service.
 See the implementation plan for the staged rollout, provider capability requirements, data model and release gates.
 
 
+## Developer API marketplace
+
+See [API Marketplace](docs/API_MARKETPLACE.md) for user-generated API keys, subscription plans, the multi-sport playground, admin plan assignment and AI prediction entitlements.
+
 ## Provider data API
 
 GoalVibe exposes selected-provider data endpoints under `/sports/data`. See [Provider Data Coverage](docs/PROVIDER_DATA_COVERAGE.md) for supported sports/resources, request examples, and explicit unsupported-capability behavior. Admin single-provider mode is enforced for these endpoints; they never combine data from a second provider.
