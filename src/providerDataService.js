@@ -111,7 +111,9 @@ async function getData(provider,sport,resource,params={}) {
     if(!API_FOOTBALL_KEY) throw Object.assign(new Error('API_FOOTBALL_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
     const routes={matches:'/fixtures',match:'/fixtures',events:'/fixtures/events',lineups:'/fixtures/lineups',statistics:'/fixtures/statistics',standings:'/standings',leagues:'/leagues',topscorers:'/players/topscorers',teams:'/teams',players:'/players', 'head-to-head':'/fixtures/headtohead'};
     const route=routes[resource]; const q={};
-    if(['matches','match','events','lineups','statistics'].includes(resource)){if(params.id)q.fixture=params.id;if(params.date)q.date=params.date;}
+    if(resource==='matches'&&params.date)q.date=params.date;
+    if(resource==='match'&&params.id)q.id=params.id;
+    if(['events','lineups','statistics'].includes(resource)&&params.id)q.fixture=params.id;
     if(resource==='standings'){q.league=params.id;q.season=params.season||new Date().getFullYear();}
     if(resource==='leagues'){q.season=params.season||new Date().getFullYear();}
     if(resource==='topscorers'){q.league=params.id;q.season=params.season||new Date().getFullYear();}
@@ -125,7 +127,7 @@ async function getData(provider,sport,resource,params={}) {
   if(id==='football-data') {
     if(!FOOTBALL_DATA_KEY) throw Object.assign(new Error('FOOTBALL_DATA_API_KEY is not configured.'),{code:'PROVIDER_NOT_CONFIGURED'});
     const routes={matches:'/matches',match:`/matches/${encodeURIComponent(params.id)}`,standings:`/competitions/${encodeURIComponent(params.id)}/standings`,competitions:'/competitions',teams:`/teams/${encodeURIComponent(params.id)}`,scorers:`/competitions/${encodeURIComponent(params.id)}/scorers`};
-    const response=await footballData.get(routes[resource],{params:resource==='matches'?{date:params.date}:{}});
+    const response=await footballData.get(routes[resource],{params:resource==='matches'&&params.date?{dateFrom:params.date,dateTo:params.date}:{}});
     return response.data;
   }
   if(id==='thesportsdb') {
