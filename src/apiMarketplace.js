@@ -8,7 +8,7 @@ const SUBSCRIPTIONS_KEY = 'goalvibe:marketplace:subscriptions:v1';
 const KEYS_KEY = 'goalvibe:marketplace:api-keys:v1';
 const UPGRADE_REQUESTS_KEY = 'goalvibe:marketplace:upgrade-requests:v1';
 const DEFAULT_PLANS = [
-  { id:'free', name:'Free Developer', price:0, currency:'USD', interval:'monthly', durationDays:0, dailyQuota:250, requestsPerMinute:10, maxApiKeys:1, scopes:['sports.read','fixtures.read','teams.read','players.read','standings.read','events.read','statistics.read','lineups.read'], sports:['football'], aiPredictions:false, aiPredictionQuota:0, active:true, features:['One API key','250 requests per day','Football API playground','Community support'] },
+  { id:'free', name:'Free Developer', price:0, currency:'USD', interval:'lifetime', durationDays:0, dailyQuota:250, requestsPerMinute:10, maxApiKeys:1, scopes:['sports.read','fixtures.read','teams.read','players.read','standings.read','events.read','statistics.read','lineups.read'], sports:['football'], aiPredictions:false, aiPredictionQuota:0, active:true, features:['One API key','250 requests per day','Football API playground','Community support'] },
   { id:'pro-monthly', name:'Developer Pro', price:19, currency:'USD', interval:'monthly', durationDays:30, dailyQuota:25000, requestsPerMinute:120, maxApiKeys:5, scopes:['sports.*'], sports:['*'], aiPredictions:true, aiPredictionQuota:100, active:true, features:['All available sports and endpoints','25,000 requests per day','100 AI predictions per month','5 API keys'] },
   { id:'pro-yearly', name:'Developer Pro Yearly', price:190, currency:'USD', interval:'yearly', durationDays:365, dailyQuota:25000, requestsPerMinute:120, maxApiKeys:5, scopes:['sports.*'], sports:['*'], aiPredictions:true, aiPredictionQuota:1200, active:true, features:['All available sports and endpoints','25,000 requests per day','1,200 AI predictions per year','5 API keys'] }
 ];
@@ -25,7 +25,7 @@ function cleanPlan(input, existing={}) {
   const durationDays=Number(input.durationDays??existing.durationDays??0);
   if(!Number.isFinite(price)||price<0||!Number.isInteger(dailyQuota)||dailyQuota<1||dailyQuota>10000000||!Number.isInteger(requestsPerMinute)||requestsPerMinute<1||requestsPerMinute>10000||!Number.isInteger(maxApiKeys)||maxApiKeys<1||maxApiKeys>100||!Number.isInteger(aiPredictionQuota)||aiPredictionQuota<0||aiPredictionQuota>1000000||!Number.isInteger(durationDays)||durationDays<0||durationDays>3650) fail('INVALID_PLAN','Plan price, limits or duration are invalid.');
   const interval=String(input.interval??existing.interval??'monthly').toLowerCase();
-  if(!['live','monthly','yearly','custom'].includes(interval)) fail('INVALID_PLAN','Interval must be live, monthly, yearly or custom.');
+  if(!['lifetime','live','monthly','yearly','custom'].includes(interval)) fail('INVALID_PLAN','Interval must be lifetime, monthly, yearly, custom or live (legacy lifetime alias).');
   const scopes=Array.isArray(input.scopes??existing.scopes)?[...new Set((input.scopes??existing.scopes).map(String))]:['sports.read'];
   const sports=Array.isArray(input.sports??existing.sports)?[...new Set((input.sports??existing.sports).map(s=>String(s).toLowerCase()))]:['football'];
   const features=Array.isArray(input.features??existing.features)?(input.features??existing.features).map(String).slice(0,30):[];
@@ -44,10 +44,11 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     if(!userId||!planId)fail('INVALID_SUBSCRIPTION','userId and planId are required.');
     const plan=(await plans()).find(p=>p.id===planId&&p.active);if(!plan)fail('PLAN_NOT_FOUND','An active plan with that ID was not found.');
     const start=startsAt?new Date(startsAt):new Date();if(!Number.isFinite(start.getTime()))fail('INVALID_SUBSCRIPTION','Start date is invalid.');
-    const days=durationDays===undefined?(plan.interval==='live'?1:plan.durationDays):Number(durationDays);
-    if(!Number.isInteger(days)||days<1||days>3650)fail('INVALID_SUBSCRIPTION','Access duration must be 1–3650 days.');
-    const expires=new Date(start.getTime()+days*86400000);
-    const all=await subscriptions(),sub={userId,planId,status:'active',startsAt:start.toISOString(),expiresAt:expires.toISOString(),durationDays:days,notes:String(notes||'').slice(0,500),assignedBy:String(actor.email||actor.sub||'admin'),updatedAt:new Date().toISOString()};
+    const lifetime=['lifetime','live'].includes(plan.interval)&&durationDays===undefined;
+    const days=durationDays===undefined?(lifetime?0:plan.durationDays):Number(durationDays);
+    if(!Number.isInteger(days)||days<0||days>3650||(days===0&&!lifetime))fail('INVALID_SUBSCRIPTION','Access duration must be 1–3650 days, or lifetime for a lifetime plan.');
+    const expires=days?new Date(start.getTime()+days*86400000):null;
+    const all=await subscriptions(),sub={userId,planId,status:'active',startsAt:start.toISOString(),expiresAt:expires?expires.toISOString():null,durationDays:days,notes:String(notes||'').slice(0,500),assignedBy:String(actor.email||actor.sub||'admin'),updatedAt:new Date().toISOString()};
     all[userId]=sub;await write(SUBSCRIPTIONS_KEY,all);return sub;
   }
   async function createKey(userId,{name='My API key'}={}) {
@@ -83,8 +84,8 @@ function createApiMarketplace({load=key=>sharedCache.get(key),save=(key,value)=>
     const plan=(await plans()).find(p=>p.id===sub.planId);
     if(!plan||!plan.active||!plan.aiPredictions)fail('AI_UPGRADE_REQUIRED','AI predictions require an upgraded subscription plan.');
     if(!plan.aiPredictionQuota)return true;
-    const period=plan.interval==='yearly'?String(new Date().getUTCFullYear()):plan.interval==='live'?new Date().toISOString().slice(0,10):new Date().toISOString().slice(0,7);
-    const ttl=plan.interval==='yearly'?366*86400:plan.interval==='live'?86400:32*86400;
+    const period=plan.interval==='yearly'?String(new Date().getUTCFullYear()):['lifetime','live'].includes(plan.interval)?'lifetime':new Date().toISOString().slice(0,7);
+    const ttl=plan.interval==='yearly'?366*86400:['lifetime','live'].includes(plan.interval)?315360000:32*86400;
     const count=await increment('goalvibe:marketplace:ai-usage:'+userId+':'+period,ttl);
     if(count===null)fail('API_QUOTA_STORE_UNAVAILABLE','AI prediction quota storage is unavailable.');
     if(count>plan.aiPredictionQuota)fail('AI_PREDICTION_QUOTA_EXCEEDED','AI prediction allowance for this plan period has been used.');
