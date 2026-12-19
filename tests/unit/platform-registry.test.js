@@ -30,7 +30,7 @@ test('application and website registries create, update and soft-disable records
  assert.equal(site.domain,'goalvibe.com.ng');
  await store.remove('websites',site.id,actor);
  assert.equal((await store.list('websites')).items[0].status,'inactive');
- assert.equal(audit.length,3);
+ assert.equal(audit.length,4);
 });
 
 test('user records hide password hashes and owner role cannot be assigned by admins',async()=>{
