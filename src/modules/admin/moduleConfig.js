@@ -75,8 +75,9 @@ function createModuleConfigStore({ load, save, appendAudit, persistent = () => s
       settings
     };
     config.updatedAt = new Date().toISOString();
-    await write(config);
-    await audit({
+    const saved = await write(config);
+    if (saved === false) throw Object.assign(new Error('Persistent storage write failed; no module change was confirmed.'), { code: 'PERSISTENT_STORAGE_FAILED' });
+    const auditResult = await audit({
       action: 'module.updated',
       targetType: 'module',
       targetId: id,
@@ -85,6 +86,7 @@ function createModuleConfigStore({ load, save, appendAudit, persistent = () => s
       after: config.modules[id],
       createdAt: config.updatedAt
     });
+    if (auditResult === false) throw Object.assign(new Error('Audit log write failed; the module change requires review.'), { code: 'AUDIT_WRITE_FAILED' });
     return config;
   }
 
