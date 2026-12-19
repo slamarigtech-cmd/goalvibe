@@ -37,7 +37,9 @@ test('registration issues a short-lived revocable persistent session',async()=>{
 });
 
 test('authentication fails closed without persistent storage or a strong signing secret',async()=>{
- const auth=createAuthService({secret:'short',persistent:()=>false,loadUsers:async()=>({}),saveUsers:async()=>true});
- await assert.rejects(auth.register({email:'a@example.com',password:'long-enough-password'}),{code:'PERSISTENT_STORAGE_REQUIRED'});
- assert.throws(()=>auth.createToken({sub:'x'}),{code:'AUTH_SECRET_NOT_CONFIGURED'});
+ const noSecret=createAuthService({secret:'short',persistent:()=>true,loadUsers:async()=>({}),saveUsers:async()=>true});
+ await assert.rejects(noSecret.register({email:'a@example.com',password:'long-enough-password'}),{code:'AUTH_SECRET_NOT_CONFIGURED'});
+ const noRedis=createAuthService({secret:'s'.repeat(48),persistent:()=>false,loadUsers:async()=>({}),saveUsers:async()=>true});
+ await assert.rejects(noRedis.register({email:'a@example.com',password:'long-enough-password'}),{code:'PERSISTENT_STORAGE_REQUIRED'});
+ assert.throws(()=>noSecret.createToken({sub:'x'}),{code:'AUTH_SECRET_NOT_CONFIGURED'});
 });
