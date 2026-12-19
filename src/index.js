@@ -2936,6 +2936,7 @@ async function handleSportsLive(req, res) {
             records = await sportScoreService.getFootballFixtures(day, undefined, 100);
             break;
           case 'sportapi':
+            if (!process.env.SPORTAPI_KEY) throw Object.assign(new Error('SPORTAPI_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
             records = await sportApiService.getSportFixtures('football', day);
             break;
           case 'espn':
@@ -2948,10 +2949,12 @@ async function handleSportsLive(req, res) {
             break;
           }
           case 'highlightly':
+            if (!process.env.HIGHLIGHTLY_API_KEY) throw Object.assign(new Error('HIGHLIGHTLY_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
             records = await footballProviderAdapters.getHighlightlyFixtures(day);
             break;
           case 'allsportsapi':
-            if (mode !== 'live' && mode !== 'all') return [];
+            if (!process.env.ALLSPORTS_API_KEY) throw Object.assign(new Error('ALLSPORTS_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
+            if (mode !== 'live' && mode !== 'all') throw Object.assign(new Error('AllSportsAPI adapter currently supports live scores only; upcoming and results are not available through this integration.'), { code:'PROVIDER_MODE_UNSUPPORTED' });
             records = await footballProviderAdapters.getAllSportsLive();
             break;
           case 'football-data': {
