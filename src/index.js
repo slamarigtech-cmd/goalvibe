@@ -134,13 +134,24 @@ function bearerToken(req) {
 
 async function requireApiToken(req, res, next) {
   try {
-    req.auth = authService.authenticate(bearerToken(req));
+    const supplied = bearerToken(req);
+    try { req.auth = authService.authenticate(supplied); }
+    catch (jwtError) {
+      req.auth = await platformRegistry.authenticateApiClient(supplied);
+      if (!req.auth) throw jwtError;
+    }
     if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
       return res.status(401).json({ error: 'session_revoked', message: 'This session is no longer active. Please sign in again.' });
     }
+    if (req.auth.role === 'API_CLIENT') {
+      const scope = req.path.startsWith('/fixtures') ? 'fixtures.read' : req.path.startsWith('/teams') ? 'teams.read' : 'sports.read';
+      if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
+        return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
+      }
+    }
     next();
   } catch (error) {
-    res.status(401).json({ error: error.code || 'invalid_api_token', message: error.message });
+    res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
   }
 }
 
@@ -164,9 +175,17 @@ app.use(async (req, res, next) => {
   if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path) || req.path === '/admin' || req.path.startsWith('/admin/')) return next();
   if (PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
     try {
-      req.auth = authService.authenticate(bearerToken(req));
+      const supplied = bearerToken(req);
+      try { req.auth = authService.authenticate(supplied); }
+      catch (jwtError) {
+        req.auth = await platformRegistry.authenticateApiClient(supplied);
+        if (!req.auth) throw jwtError;
+      }
+      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+        return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
+      }
     } catch (error) {
-      return res.status(401).json({ error: 'invalid_api_token', message: error.message });
+      return res.status(error.code === 'API_QUOTA_EXCEEDED' ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
     }
   }
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
