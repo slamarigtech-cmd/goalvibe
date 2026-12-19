@@ -14,6 +14,7 @@ const PERMISSIONS = Object.freeze({
 });
 const ROLE_NAMES = new Set(Object.keys(PERMISSIONS));
 const PLATFORM_TYPES = new Set(['applications','websites','api_clients']);
+const allowedScopes = new Set(['sports.read','sports.*','fixtures.read','teams.read','players.read','standings.read','events.read','statistics.read','lineups.read','news.read','highlights.read']);
 function fail(code,message){throw Object.assign(new Error(message),{code});}
 function safeRecord(record){const {secretHash,passwordHash,mfaSecret,recoveryCodes,...rest}=record;return rest;}
 function normalizeRole(role){const r=String(role||'').trim().toUpperCase();if(!ROLE_NAMES.has(r))fail('INVALID_ROLE','Role is not recognised.');return r;}
