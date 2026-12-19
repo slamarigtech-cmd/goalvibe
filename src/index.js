@@ -140,7 +140,7 @@ function requireAdmin(req, res, next) {
 // Shared GET-response cache protects every read-only API category, not only live scores.
 // TTLs follow data volatility; Redis is optional, with process-memory fallback.
 app.use(async (req, res, next) => {
-  if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path)) return next();
+  if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path) || req.path === '/admin' || req.path.startsWith('/admin/')) return next();
   if (PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
     try {
       req.auth = authService.authenticate(bearerToken(req));
