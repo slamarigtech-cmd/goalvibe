@@ -1032,6 +1032,8 @@ function findMatchingEspnFixture(espnFixtures, sportScoreFixture) {
 
 async function enrichSportScoreFixtures(fixtures) {
   if (!Array.isArray(fixtures) || fixtures.length === 0) return fixtures;
+  const selectedProviders = await providerConfig.getConfig();
+  if (!selectedProviders.providers.espn?.enabled) return fixtures;
   const dates = [...new Set(fixtures.map((fixture) => fixture.fixture?.date?.slice(0, 10)).filter(Boolean))];
   const espnByDate = new Map();
   await Promise.all(dates.map(async (date) => {
@@ -2037,37 +2039,32 @@ async function findMatch(fixtureId) {
     }
   }
 
-  // Try ESPN match summary
-  try {
-    const summary = await espnService.getMatchSummary(fixtureId);
-    if (summary && summary.header) {
-      const comp = summary.header.competitions?.[0];
-      if (comp) {
-        const ev = {
-          id: fixtureId,
-          date: comp.date,
-          status: comp.status,
-          competitions: [comp],
-          season: summary.header.season,
-        };
-        const f = espnService.normalizeEspnEvent(ev);
-        MATCH_LOOKUP.set(numId, f);
-        return f;
+  const selected = await providerConfig.getConfig();
+  // Try ESPN only when it is selected as primary or backup.
+  if (selected.providers.espn?.enabled) {
+    try {
+      const summary = await espnService.getMatchSummary(fixtureId);
+      if (summary && summary.header) {
+        const comp = summary.header.competitions?.[0];
+        if (comp) {
+          const ev = { id:fixtureId, date:comp.date, status:comp.status, competitions:[comp], season:summary.header.season };
+          const f = espnService.normalizeEspnEvent(ev);
+          MATCH_LOOKUP.set(numId, f);
+          return f;
+        }
       }
-    }
-  } catch (_) { }
+    } catch (_) { }
+  }
 
-  // Try Football-Data /matches/:id
-  try {
-    const r = await footballDataClient.get(`/matches/${fixtureId}`);
-    if (r.data) {
-      return normalizeFDFixture(r.data);
-    }
-  } catch (_) { }
-
-  // Try finding in season cache
-  const inCache = ALL_SEASON_FIXTURES.find(f => Number(f.fixture?.id) === numId);
-  if (inCache) return inCache;
+  // Football-Data is eligible only when explicitly selected.
+  if (selected.providers['football-data']?.enabled) {
+    try {
+      const r = await footballDataClient.get(`/matches/${fixtureId}`);
+      if (r.data) return normalizeFDFixture(r.data);
+    } catch (_) { }
+    const inCache = ALL_SEASON_FIXTURES.find(f => Number(f.fixture?.id) === numId);
+    if (inCache) return inCache;
+  }
 
   return null;
 }
@@ -2098,8 +2095,9 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
   const { fixtureId } = req.params;
   const cachedMatch = await findMatch(fixtureId);
   if (cachedMatch) return res.json({ response: cachedMatch, source: 'match-lookup' });
-  if (!API_FOOTBALL_KEY) {
-    return res.status(503).json({ error: 'provider_unavailable', message: 'Match detail provider is not configured.' });
+  const selected = await providerConfig.getConfig();
+  if (!selected.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
+    return res.status(503).json({ error:'provider_unavailable', message:'The selected provider set could not resolve this match detail.' });
   }
   try {
     const result = await apiFootballClient.get('/fixtures', { params: { id: fixtureId } });
