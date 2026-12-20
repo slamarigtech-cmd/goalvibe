@@ -42,7 +42,8 @@ class PredictionApiService {
       print('[PredictionApiService] Error: $e');
       final body = e.response?.data;
       final message = body is Map ? body['message']?.toString() : null;
-      throw ServerException(message ?? e.message ?? 'Prediction provider is unavailable.');
+      final code = body is Map ? body['error']?.toString() : null;
+      throw ServerException(code == null ? (message ?? e.message ?? 'Prediction provider is unavailable.') : '$code: ${message ?? e.message ?? 'Prediction provider is unavailable.'}');
     }
   }
 
@@ -69,7 +70,8 @@ class PredictionApiService {
       print('[PredictionApiService] Error fetching today predictions: $e');
       final body = e.response?.data;
       final message = body is Map ? body['message']?.toString() : null;
-      throw ServerException(message ?? e.message ?? 'Prediction provider is unavailable.');
+      final code = body is Map ? body['error']?.toString() : null;
+      throw ServerException(code == null ? (message ?? e.message ?? 'Prediction provider is unavailable.') : '$code: ${message ?? e.message ?? 'Prediction provider is unavailable.'}');
     }
   }
 }
