@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/errors/exceptions.dart';
 
 class BackendApiService {
   final Dio dio;
