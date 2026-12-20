@@ -502,7 +502,7 @@ app.post('/admin/providers', requirePermission('providers.manage'), async (req, 
     });
     res.json(config);
   } catch (error) {
-    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER','PROVIDER_SELECTION_LIMIT'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
   }
 });
 
@@ -526,7 +526,7 @@ app.put('/admin/providers/:providerId', requirePermission('providers.manage'), a
     });
     res.json(config);
   } catch (error) {
-    res.status(error.code === 'UNKNOWN_PROVIDER' ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER','PROVIDER_SELECTION_LIMIT'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_update_failed', message: error.message });
   }
 });
 
