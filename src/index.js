@@ -3106,7 +3106,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
  const $=id=>document.getElementById(id);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const SPORTS=[['football','⚽ Football'],['basketball','🏀 Basketball'],['cricket','🏏 Cricket'],['tennis','🎾 Tennis']];
- let sport='football',mode='all',resource='matches',events=[],selected=null,capabilities=null,selectedDate=new Date().toLocaleDateString('en-CA');
+ const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+ let sport='football',mode='all',resource='matches',events=[],selected=null,capabilities=null,selectedDate=localDate();
  const extract=p=>{
    if(Array.isArray(p))return p;
    for(const k of ['matches','fixtures','events','results','data','response','standings','table','players','teams']){
@@ -3149,8 +3150,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
    const footer=document.querySelector('.footer');footer.parentNode.insertBefore(section,footer);
    $('sportTabs').innerHTML=SPORTS.map(([id,label])=>'<button data-sport="'+id+'" class="'+(id===sport?'active':'')+'">'+label+'</button>').join('');
    $('sportTabs').addEventListener('click',e=>{const b=e.target.closest('[data-sport]');if(!b||b.disabled)return;sport=b.dataset.sport;document.documentElement.dataset.sport=sport;selected=null;$('sportDetail').style.display='none';$('sportTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));loadMatches();});
-   $('fixtureDate').value=selectedDate;$('fixtureDate').addEventListener('change',e=>{selectedDate=e.target.value||new Date().toLocaleDateString('en-CA');loadMatches();});
-   $('previousDay').addEventListener('click',()=>shiftDate(-1));$('nextDay').addEventListener('click',()=>shiftDate(1));$('todayButton').addEventListener('click',()=>{selectedDate=new Date().toLocaleDateString('en-CA');$('fixtureDate').value=selectedDate;loadMatches();});
+   $('fixtureDate').value=selectedDate;$('fixtureDate').addEventListener('change',e=>{selectedDate=e.target.value||localDate();loadMatches();});
+   $('previousDay').addEventListener('click',()=>shiftDate(-1));$('nextDay').addEventListener('click',()=>shiftDate(1));$('todayButton').addEventListener('click',()=>{selectedDate=localDate();$('fixtureDate').value=selectedDate;loadMatches();});
    $('modeTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;$('modeTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));renderMatches();});
    $('sportSearch').addEventListener('input',renderMatches);$('sportRefresh').addEventListener('click',loadMatches);$('closeDetail').addEventListener('click',()=>$('sportDetail').style.display='none');
    $('competitionTools').addEventListener('click',e=>{const b=e.target.closest('[data-resource]');if(b)loadResource(b.dataset.resource);});
