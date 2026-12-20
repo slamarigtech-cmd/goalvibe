@@ -13,6 +13,7 @@ class MatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final live = fixture.isLive;
     final upcoming = fixture.isUpcoming;
     final scoreAvailable = fixture.goalsHome != null && fixture.goalsAway != null;
@@ -30,23 +31,23 @@ class MatchCard extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: live
               ? [
-                  AppColors.primary.withValues(alpha: 0.16),
-                  AppColors.cardBackground,
+                  colors.primary.withValues(alpha: 0.14),
+                  colors.surfaceContainer,
                   AppColors.cardBackground,
                 ]
               : [
                   AppColors.cardBackground,
                   AppColors.cardBackground,
-                  AppColors.surface.withValues(alpha: 0.72),
+                  colors.surfaceContainerHigh.withValues(alpha: 0.72),
                 ],
         ),
         borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: live ? AppColors.primary.withValues(alpha: 0.58) : AppColors.border,
+          color: live ? colors.primary.withValues(alpha: 0.58) : colors.outline,
           width: live ? 1.25 : 0.85,
         ),
         boxShadow: live
-            ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))]
+            ? [BoxShadow(color: colors.primary.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))]
             : null,
       ),
       child: Material(
@@ -78,7 +79,7 @@ class MatchCard extends StatelessWidget {
                           width: 19,
                           height: 19,
                           fit: BoxFit.contain,
-                          errorWidget: (context, url, error) => const Icon(Icons.emoji_events_outlined, size: 17, color: AppColors.textMuted),
+                          errorWidget: (context, url, error) => const Icon(Icons.emoji_events_outlined, size: 17, color: colors.onSurfaceVariant),
                         ),
                       )
                     else
@@ -89,7 +90,7 @@ class MatchCard extends StatelessWidget {
                         fixture.league.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w700),
+                        style: const TextStyle(color: colors.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
                     if (live) ...[
@@ -103,7 +104,7 @@ class MatchCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                       decoration: BoxDecoration(
-                        color: live ? AppColors.accent.withValues(alpha: 0.13) : AppColors.surface,
+                        color: live ? AppColors.accent.withValues(alpha: 0.13) : colors.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: live ? AppColors.accent.withValues(alpha: 0.35) : AppColors.border),
                       ),
@@ -146,7 +147,7 @@ class MatchCard extends StatelessWidget {
                             scoreAvailable ? '${fixture.goalsHome}  -  ${fixture.goalsAway}' : (upcoming ? 'VS' : '—'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: live ? Colors.white : AppColors.textPrimary,
+                              color: colors.onSurface,
                               fontSize: live || !upcoming ? 22 : 17,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -0.6,
