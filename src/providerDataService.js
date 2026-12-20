@@ -34,6 +34,44 @@ const CAPABILITIES = Object.freeze({
 function capabilityCatalog() {
   return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
 }
+function findSportScoreMatchReference(fixtures, requestedId) {
+  const requested = String(requestedId || '');
+  const match = (Array.isArray(fixtures) ? fixtures : []).find(item =>
+    String(item.providerFixtureId || item.id || '') === requested ||
+    String(item.providerMatchId || '') === requested ||
+    String(item.providerMatchSlug || '') === requested
+  );
+  if (!match) return null;
+  return {
+    id:match.providerMatchId ? String(match.providerMatchId) : null,
+    slug:match.providerMatchSlug ? String(match.providerMatchSlug) : null
+  };
+}
+
+async function getSportScoreMatchByFixtureId(sport, requestedId, date) {
+  const requested = String(requestedId || '').trim();
+  if (!requested) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
+  if (sport !== 'football' || !/^\\d+$/.test(requested)) return sportScore.getMatch(sport, requested, !/^\\d+$/.test(requested));
+  const baseDate = date || new Date().toISOString().slice(0,10);
+  const candidates = [baseDate];
+  for (const offset of [-1, 1]) {
+    const d = new Date(`${baseDate}T12:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() + offset);
+    candidates.push(d.toISOString().slice(0,10));
+  }
+  for (const fixtureDate of candidates) {
+    try {
+      const fixtures = await sportScore.getFootballFixtures(fixtureDate, undefined, 100);
+      const reference = findSportScoreMatchReference(fixtures, requested);
+      if (reference?.id) return sportScore.getMatch(sport, reference.id, false);
+      if (reference?.slug) return sportScore.getMatch(sport, reference.slug, true);
+    } catch (error) {
+      if (error.response?.status !== 404) throw error;
+    }
+  }
+  throw Object.assign(new Error('SportScore could not resolve this GoalVibe fixture ID to a provider match ID. Refresh the fixtures list and try again.'), { code:'PROVIDER_MATCH_NOT_FOUND' });
+}
+
 function unsupported(provider,sport,resource) {
   const error=new Error(`Selected provider "${provider}" does not support ${resource} for ${sport}. No other provider was queried.`);
   error.code='UNSUPPORTED_CAPABILITY'; error.provider=provider; error.sport=sport; error.resource=resource; return error;
@@ -58,7 +96,7 @@ async function getData(provider,sport,resource,params={}) {
         }
         return sportScore.getMatches(sp,params.limit);
       }
-      case 'match': return sportScore.getMatch(sp,matchId||slug,!matchId&&Boolean(slug));
+      case 'match': return getSportScoreMatchByFixtureId(sp, matchId||slug, params.date);
       case 'team': return sportScore.getTeam(sp,slug,params.limit);
       case 'standings': return sportScore.getStandings(sp,slug);
       case 'topscorers': return sportScore.getTopScorers(sp,slug,params.stat,params.limit);
@@ -66,7 +104,7 @@ async function getData(provider,sport,resource,params={}) {
       case 'leaders': return sportScore.getLeaders(sp,slug,params.limit);
       case 'team-leaders': return sportScore.getTeamLeaders(sp,slug,params.limit);
       case 'bracket': return sportScore.getBracket(sp,slug);
-      case 'tracker': return sportScore.getTracker(sp,matchId);
+      case 'tracker': { const detail = await getSportScoreMatchByFixtureId(sp, matchId, params.date); const providerId = detail?.match?.id || detail?.id || matchId; return sportScore.getTracker(sp, providerId); }
     }
   }
   if(id==='sportapi') {
@@ -154,4 +192,4 @@ async function getData(provider,sport,resource,params={}) {
   throw unsupported(id,sp,resource);
 }
 
-module.exports={CAPABILITIES,capabilityCatalog,getData};
+module.exports={CAPABILITIES,capabilityCatalog,getData,findSportScoreMatchReference,getSportScoreMatchByFixtureId};
