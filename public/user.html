@@ -37,6 +37,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 .teams{display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:10px}
 .score{font-size:20px;font-weight:900;color:var(--cyan)}
 .hidden{display:none!important}
+ .profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.profile-item{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px}.profile-item small{display:block;color:var(--muted)}.profile-item b{overflow-wrap:anywhere}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}.stat{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px}.stat small{display:block;color:var(--muted)}.stat b{font-size:22px;color:var(--cyan)}.status{font-weight:800;color:#ffc857}.status.live{color:#ff526d}.match-bottom{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
 </style>
 </head>
 <body>
@@ -74,6 +75,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
       </div>
       <button id="submitBtn" type="submit" class="btn" style="width:100%">Sign In</button>
     </form>
+  </section>
+
+  <section id="profileCard" class="card hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Your account</h3><button class="btn secondary" onclick="loadProfile()">Refresh profile</button></div>
+    <div id="profileMsg" class="msg"></div><div id="profileGrid" class="profile-grid" style="margin-top:12px"></div>
   </section>
 
   <section id="feedView" class="card">
@@ -117,7 +123,7 @@ function updateUI(){
   document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
   const badge = document.getElementById('userBadge');
   badge.classList.toggle('hidden', !loggedIn);
-  if (loggedIn) badge.textContent = email || 'Signed in';
+  if (loggedIn) { badge.textContent = email || 'Signed in'; document.getElementById('profileCard').classList.remove('hidden'); loadProfile(); } else { document.getElementById('profileCard').classList.add('hidden'); }
 }
 
 function logout(){
@@ -149,6 +155,17 @@ document.getElementById('authForm').addEventListener('submit', async (e) => {
     showMsg(err.message, false);
   }
 });
+
+async function loadProfile(){
+  const token=localStorage.getItem(TOKEN_KEY); if(!token)return;
+  try{
+    const res=await fetch('/me',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+    const data=await res.json(); if(!res.ok)throw new Error(data.message||data.error||'Could not load profile');
+    const u=data.user||{};
+    const items=[['Display name',u.displayName||'Not set'],['Email',u.email||localStorage.getItem(EMAIL_KEY)||'—'],['Account ID',u.id||'—'],['Role',u.role||'User'],['Account status',u.status||'Active'],['Member since',u.createdAt?new Date(u.createdAt).toLocaleDateString():'—']];
+    document.getElementById('profileGrid').innerHTML=items.map(([k,v])=>'<div class="profile-item"><small>'+String(k)+'</small><b>'+String(v??'—').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</b></div>').join('');
+  }catch(err){const el=document.getElementById('profileMsg');el.textContent=err.message;el.className='msg error';}
+}
 
 async function loadMatches(){
   const grid = document.getElementById('matchesGrid');
