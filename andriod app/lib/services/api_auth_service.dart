@@ -20,6 +20,7 @@ class ApiAuthService {
   final Box<String>? _providedBox;
   Box<String>? _box;
   String? _token;
+  final Expando<bool> _configuredClients = Expando<bool>('goalvibe-auth-configured');
 
   ApiAuthService(this._dio, {Box<String>? box}) : _providedBox = box;
 
