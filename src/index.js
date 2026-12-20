@@ -2752,31 +2752,43 @@ app.get('/leagues/:leagueId/fixtures', async (req, res) => {
 });
 
 app.get('/players/:playerId', async (req, res) => {
-  const playerId = Number.parseInt(req.params.playerId, 10);
+  const playerRef = String(req.params.playerId || '').trim();
   const season = Number.parseInt(req.query.season, 10) || new Date().getFullYear();
-  if (!Number.isInteger(playerId) || playerId <= 0) {
-    return res.status(400).json({ error: 'invalid_player_id' });
+  if (!playerRef || playerRef.length > 160) return res.status(400).json({ error:'INVALID_PLAYER_REFERENCE' });
+
+  const selected = await providerConfig.getConfig();
+  const order = [selected.primary, ...(selected.backups || [])].filter(Boolean).slice(0, 3);
+  const cacheKey = `goalvibe:player-profile:${crypto.createHash('sha256').update(JSON.stringify({order,playerRef,season})).digest('hex')}`;
+  const cached = await sharedCache.get(cacheKey);
+  if (cached?.response) return res.json({ ...cached, cache:'hit' });
+
+  const routes = {
+    sportscore:{ resource:'player', params:{slug:playerRef} },
+    sportapi:{ resource:'players', params:{id:playerRef,slug:playerRef} },
+    'api-football':{ resource:'players', params:{id:Number.parseInt(playerRef,10),season} },
+    thesportsdb:{ resource:'players', params:{id:playerRef} },
+  };
+  const failures = [];
+  for (const provider of order) {
+    const route = routes[provider];
+    if (!route || (provider === 'api-football' && (!Number.isInteger(route.params.id) || route.params.id <= 0))) {
+      failures.push({provider,error:'PLAYER_RESOURCE_UNSUPPORTED'});
+      continue;
+    }
+    try {
+      const { getData } = require('./providerDataService');
+      const data = await getData(provider,'football',route.resource,route.params);
+      const response = data?.response ?? data?.data ?? data;
+      const usable = Array.isArray(response) ? response.length > 0 : response && typeof response === 'object' && Object.keys(response).length > 0;
+      if (!usable) { failures.push({provider,error:'EMPTY_PROVIDER_RESPONSE'}); continue; }
+      const payload = { response, provider, source:provider, selectedProviders:order, providerMode:order.length > 1 ? 'multi' : 'single', fallbackAttempted:failures.length > 0 };
+      await sharedCache.set(cacheKey,payload,21600,86400);
+      return res.json({ ...payload, cache:'miss' });
+    } catch (error) {
+      failures.push({provider,error:error.code || error.message || 'PROVIDER_FAILURE'});
+    }
   }
-  if (!API_FOOTBALL_KEY) {
-    return res.status(503).json({ error: 'provider_unavailable', message: 'Player profile provider is not configured.' });
-  }
-  try {
-    const result = await apiFootballClient.get('/players', {
-      params: { id: playerId, season },
-    });
-    const playerData = result.data?.response?.[0];
-    if (!playerData?.player) return res.status(404).json({ error: 'player_not_found' });
-    return res.json({
-      response: {
-        player: playerData.player,
-        statistics: playerData.statistics || [],
-        season,
-      },
-      source: 'api-football',
-    });
-  } catch (err) {
-    return sendApiFootballFailure(res, err, ['espn']);
-  }
+  return res.status(502).json({ error:'PLAYER_DATA_UNAVAILABLE', message:'No selected provider returned this player profile. Check the player reference and selected provider capabilities.', failures, selectedProviders:order });
 });
 
 // ─── Top Scorers, Assists, Tournament Brackets & Global League Catalog ───────
