@@ -1,3 +1,4 @@
+import '../../../services/api_auth_service.dart';
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 
@@ -6,7 +7,7 @@ import '../../../core/constants/api_constants.dart';
 /// key, for account and key-management operations.
 class DeveloperApiService {
   final Dio dio;
-  DeveloperApiService(this.dio);
+  DeveloperApiService(this.dio) { ApiAuthService.instance.configureDio(dio); }
 
   String get _base => ApiConstants.backendUrl;
 
