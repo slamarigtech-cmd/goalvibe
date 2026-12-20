@@ -54,15 +54,17 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   if(user.mfaEnabled&&(!user.mfaSecret||!verifyTotp(user.mfaSecret,otp)))fail('MFA_REQUIRED','A valid authenticator code is required.');
   return issueSession(user,user.role||'USER');
  }
- async function adminLogin({email,password,otp}={}){
+ async function adminLogin({email,password,code}={}){
   assertSigningSecret();
-  const adminEmail=normalizeEmail(process.env.ADMIN_EMAIL),configuredHash=process.env.ADMIN_PASSWORD_HASH,configuredPassword=process.env.ADMIN_PASSWORD,totpSecret=process.env.ADMIN_TOTP_SECRET;
+  const adminEmail=normalizeEmail(process.env.ADMIN_EMAIL),configuredHash=process.env.ADMIN_PASSWORD_HASH,configuredPassword=process.env.ADMIN_PASSWORD,manualCode=String(process.env.ADMIN_LOGIN_CODE||'').trim();
   if(!adminEmail||(!configuredHash&&!configuredPassword))fail('ADMIN_NOT_CONFIGURED','Admin credentials are not configured.');
-  if(!totpSecret)fail('ADMIN_MFA_NOT_CONFIGURED','Set ADMIN_TOTP_SECRET before enabling administrator sign-in.');
+  if(!manualCode)fail('ADMIN_CODE_NOT_CONFIGURED','Set ADMIN_LOGIN_CODE before enabling administrator sign-in.');
   if(normalizeEmail(email)!==adminEmail)fail('INVALID_CREDENTIALS','Invalid admin credentials.');
   const valid=configuredHash?verifyPassword(password,configuredHash):password===configuredPassword;
   if(!valid)fail('INVALID_CREDENTIALS','Invalid admin credentials.');
-  if(!verifyTotp(totpSecret,otp))fail('MFA_REQUIRED','A valid authenticator code is required.');
+  const suppliedCode=String(code||'').trim();
+  const expected=Buffer.from(manualCode,'utf8'),actual=Buffer.from(suppliedCode,'utf8');
+  if(!suppliedCode||actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))fail('INVALID_ADMIN_CODE','A valid manual admin code is required.');
   return issueSession({id:'admin',email:adminEmail},'OWNER');
  }
  function authenticate(token){const payload=verifyToken(token,signingSecret);if(payload.type!=='api')fail('INVALID_TOKEN','Invalid API token.');return payload;}
