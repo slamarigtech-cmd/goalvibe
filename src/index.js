@@ -359,7 +359,7 @@ app.get('/auth/admin/status', (req, res) => {
     adminEmailConfigured: Boolean(String(process.env.ADMIN_EMAIL || '').trim()),
     adminPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD),
     authSecretConfigured: Boolean(String(process.env.AUTH_SECRET || '').length >= 32),
-    mfaConfigured: Boolean(String(process.env.ADMIN_TOTP_SECRET || '').trim()),
+    adminCodeConfigured: Boolean(String(process.env.ADMIN_LOGIN_CODE || '').trim()),
     persistentStorageConfigured: sharedCache.isSharedConfigured(),
   });
 });
@@ -369,7 +369,7 @@ app.post('/auth/admin/login', authRateLimit(5), async (req, res) => {
     const result = await authService.adminLogin(req.body || {});
     res.json(result);
   } catch (error) {
-    res.status(['ADMIN_NOT_CONFIGURED','ADMIN_MFA_NOT_CONFIGURED','PERSISTENT_STORAGE_REQUIRED','SESSION_STORAGE_FAILED','AUTH_SECRET_NOT_CONFIGURED'].includes(error.code) ? 503 : 401).json({
+    res.status(['ADMIN_NOT_CONFIGURED','ADMIN_CODE_NOT_CONFIGURED','PERSISTENT_STORAGE_REQUIRED','SESSION_STORAGE_FAILED','AUTH_SECRET_NOT_CONFIGURED'].includes(error.code) ? 503 : 401).json({
       error: error.code || 'admin_login_failed',
       message: error.message,
     });
