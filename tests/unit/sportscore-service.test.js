@@ -22,8 +22,8 @@ test('extracts documented matches envelope and nested team fields', () => {
   const matches = extractMatches({
     matches: [{
       id: 'match-123',
-      home_team: { name: 'North FC', logo: 'https://img.example/north.png' },
-      away_team: { name: 'South FC', logo: 'https://img.example/south.png' },
+      home_team: { name: 'North FC', slug: 'north-fc', logo: 'https://img.example/north.png' },
+      away_team: { name: 'South FC', slug: 'south-fc', logo: 'https://img.example/south.png' },
       date: '2026-12-19T19:00:00Z',
       status: { short: '1H', description: 'First Half' },
       score: { home: 0, away: 0 },
@@ -37,6 +37,8 @@ test('extracts documented matches envelope and nested team fields', () => {
   assert.equal(event.homeScore, '0');
   assert.equal(event.awayScore, '0');
   assert.equal(event.homeLogo, 'https://img.example/north.png');
+  assert.equal(event.homeSlug, 'north-fc');
+  assert.equal(event.awaySlug, 'south-fc');
 });
 
 test('recognises completed and postponed matches without labelling them live', () => {
