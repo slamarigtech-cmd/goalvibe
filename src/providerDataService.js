@@ -48,10 +48,10 @@ function findSportScoreMatchReference(fixtures, requestedId) {
   };
 }
 
-async function getSportScoreMatchByFixtureId(sport, requestedId, date) {
+async function getSportScoreMatchByFixtureId(sport, requestedId, date, bySlug = false) {
   const requested = String(requestedId || '').trim();
   if (!requested) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
-  if (sport !== 'football' || !/^\d+$/.test(requested)) return sportScore.getMatch(sport, requested, !/^\d+$/.test(requested));
+  if (sport !== 'football' || !/^\d+$/.test(requested)) return sportScore.getMatch(sport, requested, bySlug);
   const baseDate = date || new Date().toISOString().slice(0,10);
   const candidates = [baseDate];
   for (const offset of [-1, 1]) {
@@ -112,9 +112,9 @@ async function getData(provider,sport,resource,params={}) {
         }
         return sportScore.getMatches(sp,params.limit);
       }
-      case 'match': return getSportScoreMatchByFixtureId(sp, matchId||slug, params.date);
+      case 'match': return matchId ? getSportScoreMatchByFixtureId(sp, matchId, params.date) : sportScore.getMatch(sp, slug, true);
       case 'events': {
-        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date);
+        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, !matchId&&Boolean(slug));
         return { response:sportScoreDetailResource(detail, ['events','timeline','incidents','match_events']) };
       }
       case 'lineups': {
