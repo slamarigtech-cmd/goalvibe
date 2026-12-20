@@ -5,13 +5,6 @@ import '../../domain/entities/match_prediction.dart';
 import '../../domain/repositories/prediction_repository.dart';
 import '../datasources/remote/prediction_api_service.dart';
 
-class _CacheEntry<T> {
-  final T data;
-  final DateTime expiry;
-  _CacheEntry(this.data, Duration ttl) : expiry = DateTime.now().add(ttl);
-  bool get isExpired => DateTime.now().isAfter(expiry);
-}
-
 class PredictionRepositoryImpl implements PredictionRepository {
   final PredictionApiService remoteDataSource;
 
