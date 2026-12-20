@@ -17,6 +17,43 @@ GoalVibe is a Flutter live-sports companion with fixtures, live scores, match ce
 - Provider API keys remain server-side; the Flutter app calls the GoalVibe backend only.
 - SportScore's free developer tier advertises approximately 10,000 requests per 24 hours per IP. SportAPI.ai's free tier currently advertises 1,000 requests per day and 7,000 per month. Limits and provider coverage can change; check each provider's current terms.
 
+## Live sports data and REST API
+
+The Android app uses the GoalVibe backend at `https://goalvibe.onrender.com` as its only sports-data gateway. It does not call SportScore, SportAPI.ai, ESPN, TheSportsDB or other sports providers directly, and it does not generate local fixture, score, standings, lineup, event or prediction data. Provider credentials and provider selection remain server-side.
+
+The app's public read-only REST API is:
+
+- `GET /app/sports/data/capabilities` — active provider, supported sports and sport catalogue.
+- `GET /app/sports/data/{sportId}/{resource}` — read a provider-supported resource.
+- Optional query parameters such as `date`, `mode`, `id`, `season`, `league`, `slug`, `homeId` and `awayId` are forwarded to the selected provider adapter.
+
+Stable GoalVibe sport IDs:
+
+| ID | Sport code |
+|---:|---|
+| 1 | football |
+| 2 | basketball |
+| 3 | tennis |
+| 4 | cricket |
+| 5 | baseball |
+| 6 | hockey |
+| 7 | rugby |
+| 8 | volleyball |
+| 9 | motorsport |
+
+Example requests:
+
+```http
+GET https://goalvibe.onrender.com/app/sports/data/1/matches?mode=live
+GET https://goalvibe.onrender.com/app/sports/data/2/matches?mode=live
+GET https://goalvibe.onrender.com/app/sports/data/1/match?id=FIXTURE_ID
+GET https://goalvibe.onrender.com/app/sports/data/1/standings?id=LEAGUE_ID&season=2026
+```
+
+The API returns the selected provider, sport ID, sport code and resource with the response. Unsupported sport/resource combinations return an explicit error; no second provider is queried. The public app route is read-only and rate-limited. Developer API keys remain separate under `/sports/data`.
+
+Local app storage is reserved for user preferences (followed teams/leagues, notification choices and purchase entitlement), not sports results. Live match content is fetched from the backend. When the backend/provider is unavailable, the app shows an error/retry state rather than sample scores.
+
 ## Video streaming
 
 - Native playback for directly supplied HLS (.m3u8) and MP4-compatible URLs.
