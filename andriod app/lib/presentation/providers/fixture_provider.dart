@@ -80,7 +80,7 @@ class FixtureNotifier extends StateNotifier<AsyncValue<List<Fixture>>> {
     result.fold(
       (failure) {
         if (state.hasValue) return;
-        state = const AsyncValue.data([]);
+        state = AsyncValue.error(failure.message, StackTrace.current);
       },
       (fixtures) {
         // Detect in-play goal events and trigger instant notifications
@@ -205,7 +205,7 @@ final fixturesByDateProvider = FutureProvider.family<List<Fixture>, String>((
 ) async {
   final getFixturesByDate = ref.read(getFixturesByDateProvider);
   final result = await getFixturesByDate(dateString);
-  return result.fold((failure) => const <Fixture>[], (fixtures) {
+  return result.fold((failure) => throw failure.message, (fixtures) {
     // Automatically schedule lineup (~45m) & kickoff (~5m) local reminders
     final favIds = ref.read(favoritesProvider);
     NotificationService().scheduleAutoRemindersForFixtures(fixtures, favIds);
