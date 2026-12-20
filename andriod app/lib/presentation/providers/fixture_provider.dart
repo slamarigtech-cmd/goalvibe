@@ -63,7 +63,7 @@ class FixtureNotifier extends StateNotifier<AsyncValue<List<Fixture>>> {
   final Map<int, String> _lastKnownStatuses = {};
 
   // Auto-refresh interval: 4 seconds for ultra-fast instant live scores
-  static const Duration _refreshInterval = Duration(seconds: 4);
+  static const Duration _refreshInterval = Duration(seconds: 15);
 
   FixtureNotifier(this.getLiveFixtures) : super(const AsyncValue.loading()) {
     fetchLiveFixtures();
