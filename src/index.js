@@ -488,7 +488,9 @@ app.patch('/me',requirePermission('profile.update'),async(req,res)=>{
 });
 
 app.get('/admin/providers', requirePermission('providers.read'), async (req, res) => {
-  res.json(await providerConfig.getConfig());
+  const config = await providerConfig.getConfig();
+  const { capabilityCatalog } = require('./providerDataService');
+  res.json({ ...config, catalog: capabilityCatalog() });
 });
 
 app.post('/admin/providers', requirePermission('providers.manage'), async (req, res) => {
@@ -512,7 +514,7 @@ app.put('/admin/providers/order', requirePermission('providers.manage'), async (
     });
     res.json(config);
   } catch (error) {
-    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS', 'BACKUPS_NOT_SUPPORTED'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
+    res.status(['UNKNOWN_PROVIDER', 'INVALID_BACKUPS', 'BACKUPS_NOT_SUPPORTED', 'PROVIDER_SELECTION_LIMIT'].includes(error.code) ? 400 : ['PERSISTENT_STORAGE_REQUIRED','PERSISTENT_STORAGE_FAILED','AUDIT_WRITE_FAILED'].includes(error.code) ? 503 : 500).json({ error: error.code || 'provider_order_failed', message: error.message });
   }
 });
 
@@ -997,7 +999,7 @@ function normalizeSimpleFixture(event, provider) {
     isLive: Boolean(event.isLive),
     source: provider,
     sources: [provider],
-    providerIds: { [provider]: String(id) },
+    providerIds: { [provider]: String(id), ...(provider === 'sportscore' && event.providerMatchId ? { sportscore: String(event.providerMatchId) } : {}), ...(provider === 'sportscore' && event.providerMatchSlug ? { sportscoreSlug: String(event.providerMatchSlug) } : {}) },
   };
 }
 
@@ -2050,6 +2052,28 @@ async function findMatch(fixtureId) {
   return null;
 }
 
+async function getSportScoreMatchDetail(match) {
+  const providerId = match?.providerIds?.sportscore;
+  const slug = match?.providerIds?.sportscoreSlug;
+  if (!providerId && !slug) return null;
+  return sportScoreService.getMatch('football', providerId || slug, !providerId);
+}
+
+function sportScoreDetailList(payload, keys) {
+  const roots = [payload, payload?.match, payload?.data, payload?.response].filter(Boolean);
+  for (const root of roots) {
+    for (const key of keys) {
+      const value = root?.[key];
+      if (Array.isArray(value) && value.length) return value;
+      if (value && typeof value === 'object') {
+        if (Array.isArray(value.response)) return value.response;
+        if (Array.isArray(value.items)) return value.items;
+      }
+    }
+  }
+  return [];
+}
+
 app.get('/fixtures/:fixtureId', async (req, res) => {
   const { fixtureId } = req.params;
   const cachedMatch = await findMatch(fixtureId);
@@ -2077,6 +2101,19 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   try {
     const match = await findMatch(fixtureId);
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
+    // Resolve and request the original provider match before querying unrelated provider IDs.
+    try {
+      const detail = await getSportScoreMatchDetail(match);
+      const sportScoreStats = sportScoreDetailList(detail, ['statistics','stats','team_statistics','teamStats']);
+      if (sportScoreStats.length) {
+        setCache(cacheKey, sportScoreStats, TTL.STATS);
+        return res.json({ response:sportScoreStats, source:'sportscore', provider:'sportscore' });
+      }
+    } catch (e) {
+      console.warn(`[stats] SportScore detail failed for ${fixtureId}:`, e.message);
+    }
+
     // 1. Try real ESPN boxscore statistics first
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
@@ -2128,6 +2165,17 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   try {
     const match = await findMatch(fixtureId);
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    try {
+      const detail = await getSportScoreMatchDetail(match);
+      const sportScoreLineups = sportScoreDetailList(detail, ['lineups','formations','rosters']);
+      if (sportScoreLineups.length) {
+        setCache(cacheKey, sportScoreLineups, TTL.LINEUPS);
+        return res.json({ response:sportScoreLineups, source:'sportscore', provider:'sportscore' });
+      }
+    } catch (e) {
+      console.warn(`[lineups] SportScore detail failed for ${fixtureId}:`, e.message);
+    }
+
     // 1. Try real ESPN rosters first
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
@@ -2169,6 +2217,17 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
   try {
     const match = await findMatch(fixtureId);
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    try {
+      const detail = await getSportScoreMatchDetail(match);
+      const sportScoreEvents = sportScoreDetailList(detail, ['events','timeline','incidents','match_events']);
+      if (sportScoreEvents.length) {
+        setCache(cacheKey, sportScoreEvents, TTL.EVENTS);
+        return res.json({ response:sportScoreEvents, source:'sportscore', provider:'sportscore' });
+      }
+    } catch (e) {
+      console.warn(`[events] SportScore detail failed for ${fixtureId}:`, e.message);
+    }
+
     // 1. Try real ESPN match events/timeline
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
