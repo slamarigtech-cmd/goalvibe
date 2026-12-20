@@ -8,11 +8,7 @@ final backendApiServiceProvider = Provider<BackendApiService>((ref) {
 
 final sportsEventsByDateProvider =
     FutureProvider.family<List<Map<String, dynamic>>, String>((ref, date) async {
-      try {
-        return await ref
-            .read(backendApiServiceProvider)
-            .getSportsLive(mode: 'all', date: date);
-      } catch (_) {
-        return const <Map<String, dynamic>>[];
-      }
-    });
+  return ref
+      .read(backendApiServiceProvider)
+      .getSportsLive(mode: 'all', date: date);
+});
