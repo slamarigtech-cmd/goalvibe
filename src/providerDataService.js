@@ -51,7 +51,7 @@ function findSportScoreMatchReference(fixtures, requestedId) {
 async function getSportScoreMatchByFixtureId(sport, requestedId, date) {
   const requested = String(requestedId || '').trim();
   if (!requested) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
-  if (sport !== 'football' || !/^\\d+$/.test(requested)) return sportScore.getMatch(sport, requested, !/^\\d+$/.test(requested));
+  if (sport !== 'football' || !/^\d+$/.test(requested)) return sportScore.getMatch(sport, requested, !/^\d+$/.test(requested));
   const baseDate = date || new Date().toISOString().slice(0,10);
   const candidates = [baseDate];
   for (const offset of [-1, 1]) {
