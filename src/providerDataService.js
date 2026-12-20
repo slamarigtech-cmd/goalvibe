@@ -114,7 +114,7 @@ async function getData(provider,sport,resource,params={}) {
       }
       case 'match': return matchId ? getSportScoreMatchByFixtureId(sp, matchId, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-'))) : sportScore.getMatch(sp, slug, true);
       case 'events': {
-        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, !matchId&&Boolean(slug));
+        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-')));
         return { response:sportScoreDetailResource(detail, ['events','timeline','incidents','match_events']) };
       }
       case 'lineups': {
