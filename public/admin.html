@@ -71,9 +71,9 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px
         <input id="password" type="password" required placeholder="••••••••" autocomplete="current-password">
       </div>
       <div class="field">
-        <label for="otp">Authenticator code (MFA)</label>
-        <input id="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
-        <p class="hint">Enter the current code from the authenticator app configured for the administrator.</p>
+        <label for="adminCode">Manual admin code</label>
+        <input id="adminCode" type="password" required autocomplete="off" placeholder="Enter your manual admin code">
+        <p class="hint">Enter the admin access code configured securely in the server environment.</p>
       </div>
       <button id="loginBtn" type="submit" class="btn" style="width:100%">Sign In to Admin</button>
     </form>
@@ -168,7 +168,7 @@ async function checkAdminSetup(){
     if (!data.adminEmailConfigured) missing.push('ADMIN_EMAIL');
     if (!data.adminPasswordConfigured) missing.push('ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD)');
     if (!data.authSecretConfigured) missing.push('AUTH_SECRET (minimum 32 characters)');
-    if (!data.mfaConfigured) missing.push('ADMIN_TOTP_SECRET');
+    if (!data.adminCodeConfigured) missing.push('ADMIN_LOGIN_CODE');
     if (!data.persistentStorageConfigured) missing.push('Upstash Redis credentials');
     if (missing.length) showMsg('loginMsg', 'Admin setup incomplete in Render Environment: ' + missing.join(', ') + '. Add the missing variables and redeploy.', false);
   } catch (error) {
@@ -203,7 +203,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({
         email: document.getElementById('email').value.trim(),
         password: document.getElementById('password').value,
-        otp: document.getElementById('otp').value.trim()
+        code: document.getElementById('adminCode').value.trim()
       })
     });
     const data = await res.json();
