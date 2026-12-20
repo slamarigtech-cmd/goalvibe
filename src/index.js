@@ -737,7 +737,12 @@ const TEAM_MAP_TSDB = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getCached(key) { return cache.get(key); }
-function setCache(key, val, ttl) { cache.set(key, val, ttl); }
+function setCache(key, val, ttl) {
+  cache.set(key, val, ttl);
+  if (/^[a-zA-Z0-9:_-]{1,150}$/.test(String(key))) {
+    sharedCache.set(`goalvibe:legacy:${key}`, val, ttl, Math.max(ttl * 6, 300)).catch(error => console.warn('[cache] Shared sports cache write failed:', error.message));
+  }
+}
 
 // In-memory index of all seen matches by id for instant match details lookup
 const MATCH_LOOKUP = new Map();
@@ -1065,7 +1070,7 @@ async function enrichSportScoreFixtures(fixtures) {
 
 app.get('/fixtures/live', async (req, res) => {
   const cacheKey = 'goalvibe:live:football:v2';
-  const cached = null;
+  const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
   if (cached?.response?.length) {
     return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
   }
@@ -1169,15 +1174,18 @@ app.get('/fixtures/live', async (req, res) => {
 app.get('/fixtures/date/:date', async (req, res) => {
   const { date } = req.params;
   const cacheKey = `fixtures_${date}`;
-  const cached = null;
+  const cached = getCached(cacheKey) || await sharedCache.get(`goalvibe:legacy:${cacheKey}`);
+  if (cached?.response?.length || Array.isArray(cached) && cached.length) {
+    const response = Array.isArray(cached) ? cached : cached.response;
+    return res.json({ response, count:response.length, source:'cache', cache:'hit' });
+  }
 
   try {
     const providerState = await providerConfig.getConfig();
     // 1. Try SportScore (https://sportscore.com) as Main Provider
     try {
       if (!providerState.providers.sportscore?.enabled) throw Object.assign(new Error('SportScore provider is disabled.'), { code: 'PROVIDER_DISABLED' });
-      const sportScoreMatches = await sportScoreService.getFootballMatches(50);
-      const matched = sportScoreMatches.filter(m => m.date && m.date.slice(0, 10) === date);
+      const matched = await sportScoreService.getFootballFixtures(date, undefined, 100);
       if (matched.length > 0) {
         const normalized = await enrichSportScoreFixtures(
           matched.map(m => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean)
