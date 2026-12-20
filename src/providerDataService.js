@@ -112,7 +112,7 @@ async function getData(provider,sport,resource,params={}) {
         }
         return sportScore.getMatches(sp,params.limit);
       }
-      case 'match': return matchId ? getSportScoreMatchByFixtureId(sp, matchId, params.date) : sportScore.getMatch(sp, slug, true);
+      case 'match': return matchId ? getSportScoreMatchByFixtureId(sp, matchId, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-'))) : sportScore.getMatch(sp, slug, true);
       case 'events': {
         const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, !matchId&&Boolean(slug));
         return { response:sportScoreDetailResource(detail, ['events','timeline','incidents','match_events']) };
