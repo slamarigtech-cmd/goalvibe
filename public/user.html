@@ -155,18 +155,18 @@ async function loadMatches(){
   try {
     const res = await fetch('/sports/live');
     const data = await res.json();
-    const matches = Array.isArray(data) ? data : (data.matches || data.events || []);
+    const matches = Array.isArray(data) ? data : (Array.isArray(data.response) ? data.response : (data.matches || data.events || []));
     if (!matches.length) {
-      grid.innerHTML = '<div style="color:var(--muted)">No live matches right now.</div>';
+      grid.innerHTML = '<div style="color:var(--muted)">No live matches are currently returned by the selected provider. Refresh or check upcoming events in Sports Centre.</div>';
       return;
     }
     grid.innerHTML = matches.slice(0, 24).map(m => `
       <div class="match">
         <div class="match-top"><span>${m.league || m.sport || 'Live'}</span><span>${m.status || ''}</span></div>
         <div class="teams">
-          <span>${m.homeTeam || m.home || 'Home'}</span>
+          <span>${m.homeName || m.homeTeam?.name || m.homeTeam || m.home?.name || m.home || 'Home'}</span>
           <span class="score">${m.homeScore ?? '-'} : ${m.awayScore ?? '-'}</span>
-          <span>${m.awayTeam || m.away || 'Away'}</span>
+          <span>${m.awayName || m.awayTeam?.name || m.awayTeam || m.away?.name || m.away || 'Away'}</span>
         </div>
       </div>
     `).join('');
