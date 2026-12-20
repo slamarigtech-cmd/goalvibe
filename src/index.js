@@ -3204,6 +3204,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
    await loadMatches();
  }
  init();
+ // SportScore edge responses are cached for 60 seconds; refresh at that cadence.
+ setInterval(()=>{if(!document.hidden)loadMatches();},60000);
 })();
 </script>
 <div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(4,10,22,.78);z-index:99;align-items:center;justify-content:center;padding:16px">
