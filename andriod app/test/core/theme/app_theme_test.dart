@@ -1,15 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:goalvibe/core/constants/app_colors.dart';
 import 'package:goalvibe/core/theme/app_theme.dart';
 
 void main() {
-  // AppTheme uses GoogleFonts, which consults ServicesBinding while resolving
-  // bundled font assets. Initialize the test binding before building themes.
-  TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
-
   group('GoalVibe themes', () {
     test('light theme uses Material 3 and light surfaces', () {
       final theme = AppTheme.lightTheme;
