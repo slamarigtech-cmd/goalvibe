@@ -35,6 +35,7 @@ class FootballRepositoryImpl implements FootballRepository {
       DateTime date) async {
     final localStart = DateTime(date.year, date.month, date.day);
     final localEnd = DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+    final dateStr = DateFormat('yyyy-MM-dd').format(localStart);
     try {
       // Query the configured GoalVibe provider for the user's local calendar day
       final utcStartStr = DateFormat('yyyy-MM-dd').format(localStart.toUtc());
