@@ -2013,10 +2013,12 @@ app.get('/live-streams', async (req, res) => {
 async function findMatch(fixtureId) {
   const numId = Number(fixtureId);
   if (MATCH_LOOKUP.has(numId)) return MATCH_LOOKUP.get(numId);
+  const selected = await providerConfig.getConfig();
 
   // GoalVibe uses a synthetic numeric fixture ID for SportScore matches.
   // Resolve it against the dated fixtures endpoint (which includes upcoming and
   // completed events), then retain SportScore's real match ID/slug for details.
+  if (selected.providers.sportscore?.enabled) {
   const baseDate = new Date().toISOString().slice(0, 10);
   const fixtureDates = [baseDate];
   for (const offset of [-1, 1]) {
@@ -2038,8 +2040,8 @@ async function findMatch(fixtureId) {
       console.warn(`[match] SportScore fixture lookup failed for ${date}:`, error.message);
     }
   }
+  }
 
-  const selected = await providerConfig.getConfig();
   // Try ESPN only when it is selected as primary or backup.
   if (selected.providers.espn?.enabled) {
     try {
@@ -2122,6 +2124,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
     // Resolve and request the original provider match before querying unrelated provider IDs.
+    if (providerState.providers.sportscore?.enabled) {
     try {
       const detail = await getSportScoreMatchDetail(match);
       const sportScoreStats = sportScoreDetailList(detail, ['statistics','stats','team_statistics','teamStats']);
@@ -2131,7 +2134,8 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[stats] SportScore detail failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // 1. Try real ESPN boxscore statistics first
     if (providerState.providers.espn?.enabled) {
@@ -2187,6 +2191,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
     const match = await findMatch(fixtureId);
     const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    if (providerState.providers.sportscore?.enabled) {
     try {
       const detail = await getSportScoreMatchDetail(match);
       const sportScoreLineups = sportScoreDetailList(detail, ['lineups','formations','rosters']);
@@ -2196,7 +2201,8 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[lineups] SportScore detail failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // 1. Try real ESPN rosters first
     if (providerState.providers.espn?.enabled) {
@@ -2242,6 +2248,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
     const match = await findMatch(fixtureId);
     const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    if (providerState.providers.sportscore?.enabled) {
     try {
       const detail = await getSportScoreMatchDetail(match);
       const sportScoreEvents = sportScoreDetailList(detail, ['events','timeline','incidents','match_events']);
@@ -2251,7 +2258,8 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[events] SportScore detail failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // 1. Try real ESPN match events/timeline
     if (providerState.providers.espn?.enabled) {
