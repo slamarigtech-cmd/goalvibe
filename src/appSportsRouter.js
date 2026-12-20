@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const crypto = require('crypto');
 const { capabilityCatalog, getData } = require('./providerDataService');
 const { getSport, SPORT_CATALOG } = require('./modules/sports/catalog');
 const sharedCache = require('./sharedCache');
@@ -88,7 +89,8 @@ function createAppSportsRouter(providerConfig) {
     const providers = selectedProviders(config);
     if (!providers.length) return res.status(503).json({ error:'NO_PROVIDER_SELECTED', message:'No sports data provider is currently enabled.', response:[], providerMode:'single' });
     const params = { ...req.query };
-    const cacheKey = `goalvibe:app-data:v2:${providers.join(',')}:${sport.code}:${resource}:${JSON.stringify(params)}`;
+    const cacheHash = crypto.createHash('sha256').update(JSON.stringify({ providers, sport:sport.code, resource, params })).digest('hex');
+    const cacheKey = `goalvibe:app-data:v2:${cacheHash}`;
     const ttl = CACHE_TTL[resource] || 60;
     try {
       const cached = await sharedCache.get(cacheKey);
