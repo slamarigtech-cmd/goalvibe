@@ -132,7 +132,7 @@ async function getData(provider,sport,resource,params={}) {
       case 'leaders': return sportScore.getLeaders(sp,slug,params.limit);
       case 'team-leaders': return sportScore.getTeamLeaders(sp,slug,params.limit);
       case 'bracket': return sportScore.getBracket(sp,slug);
-      case 'tracker': { const detail = await getSportScoreMatchByFixtureId(sp, matchId, params.date); const providerId = detail?.match?.id || detail?.id || matchId; return sportScore.getTracker(sp, providerId); }
+      case 'tracker': { const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-'))); const providerId = detail?.match?.id || detail?.id || matchId; return sportScore.getTracker(sp, providerId); }
     }
   }
   if(id==='sportapi') {
