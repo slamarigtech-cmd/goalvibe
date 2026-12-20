@@ -3127,7 +3127,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
    const live=!!m.isLive||/live|in.?play|1h|2h|half.?time|extra time|penalt/.test(raw);
    const finished=!!m.isFinished||/finished|full time|\bft\b|completed/.test(raw);
    const comp=m.competition||m.league||m.tournament||{};
-   return {...m,homeName,awayName,homeLogo:m.home_logo||m.homeLogo||h.logo||h.image||'',awayLogo:m.away_logo||m.awayLogo||a.logo||a.image||'',homeScore:m.home_score??m.homeScore??score.home??score.home_score??null,awayScore:m.away_score??m.awayScore??score.away??score.away_score??null,statusText:status||'Scheduled',isLive:live,isFinished:finished,isUpcoming:!live&&!finished,league:typeof comp==='string'?comp:(comp.name||comp.title||m.competition_name||'Competition'),matchId:m.providerMatchId||m.match_id||m.matchId||m.slug||m.match_slug||m.id||m.url||'',matchSlug:m.providerMatchId||m.slug||m.match_slug||'',competitionSlug:comp.slug||m.competition_slug||m.league_slug||m.competitionSlug||'',homeSlug:h.slug||m.home_slug||m.homeSlug||m.home_team_slug||'',awaySlug:a.slug||m.away_slug||m.awaySlug||m.away_team_slug||'',date:m.time||m.date||m.kickoff||m.kickoff_time||m.start_time||''};
+   return {...m,homeName,awayName,homeLogo:m.home_logo||m.homeLogo||h.logo||h.image||'',awayLogo:m.away_logo||m.awayLogo||a.logo||a.image||'',homeScore:m.home_score??m.homeScore??score.home??score.home_score??null,awayScore:m.away_score??m.awayScore??score.away??score.away_score??null,statusText:status||'Scheduled',isLive:live,isFinished:finished,isUpcoming:!live&&!finished,league:typeof comp==='string'?comp:(comp.name||comp.title||m.competition_name||'Competition'),matchId:m.providerMatchId||m.match_id||m.matchId||m.id||m.url||'',matchSlug:m.providerMatchSlug||m.slug||m.match_slug||'',competitionSlug:comp.slug||m.competition_slug||m.league_slug||m.competitionSlug||'',homeSlug:h.slug||m.home_slug||m.homeSlug||m.home_team_slug||'',awaySlug:a.slug||m.away_slug||m.awaySlug||m.away_team_slug||'',date:m.time||m.date||m.kickoff||m.kickoff_time||m.start_time||''};
  };
  const api=async(path)=>{
    const r=await fetch('/app/sports/data/'+path,{headers:{Accept:'application/json'},cache:'no-store'});
@@ -3193,7 +3193,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
    $('detailBody').innerHTML='<div class="empty">Loading '+esc(section)+'…</div>';
    try{
      let p;
-     if(section==='match'||section==='statistics'){const id=m.matchId||m.id||m.slug;if(!id)throw new Error('The provider did not return a match id or slug.');p=await api(sport+'/match?id='+encodeURIComponent(id));}
+     if(section==='match'||section==='statistics'){if(m.matchSlug)p=await api(sport+'/match?slug='+encodeURIComponent(m.matchSlug));else{const id=m.matchId||m.id;if(!id)throw new Error('The provider did not return a match id or slug.');p=await api(sport+'/match?id='+encodeURIComponent(id));}}
      else if(section==='tracker'){const id=m.matchId||m.id;if(!id)throw new Error('No match ID is available for tracker.');p=await api(sport+'/tracker?id='+encodeURIComponent(id));}
      else {const slug=section==='team-home'?m.homeSlug:m.awaySlug;if(!slug)throw new Error('Team slug is not available in this match record.');p=await api(sport+'/team?slug='+encodeURIComponent(slug)+'&limit=20');}
      const payload=p.response??p;$('detailBody').innerHTML=section==='statistics'?renderObject(payload?.statistics||payload?.stats||payload?.match_statistics||payload):renderObject(payload);
