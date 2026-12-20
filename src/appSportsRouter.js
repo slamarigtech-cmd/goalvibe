@@ -81,6 +81,14 @@ function createAppSportsRouter(providerConfig) {
     });
   });
 
+  // Accept REST-style /:sport/:resource/:id as well as query-string IDs.
+  // Rewrite to the shared resource handler so provider fallback and cache policy stay identical.
+  router.get('/:sport/:resource/:id', (req, res, next) => {
+    const query = new URLSearchParams({ ...req.query, id:req.params.id });
+    req.url = `/${req.params.sport}/${req.params.resource}?${query.toString()}`;
+    next();
+  });
+
   router.get('/:sport/:resource', async (req, res) => {
     const sport = getSport(req.params.sport);
     if (!sport) return res.status(404).json({ error:'UNKNOWN_SPORT', message:'Sport ID or sport code is not supported.' });
