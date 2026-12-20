@@ -1,3 +1,4 @@
+import '../../../services/api_auth_service.dart';
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/errors/exceptions.dart';
@@ -6,7 +7,7 @@ import '../../models/match_prediction_model.dart';
 class PredictionApiService {
   final Dio dio;
 
-  PredictionApiService(this.dio);
+  PredictionApiService(this.dio) { ApiAuthService.instance.configureDio(dio); }
 
   String get _base => ApiConstants.backendUrl;
 
@@ -42,7 +43,8 @@ class PredictionApiService {
       print('[PredictionApiService] Error: $e');
       final body = e.response?.data;
       final message = body is Map ? body['message']?.toString() : null;
-      throw ServerException(message ?? e.message ?? 'Prediction provider is unavailable.');
+      final code = body is Map ? body['error']?.toString() : null;
+      throw ServerException(code == null ? (message ?? e.message ?? 'Prediction provider is unavailable.') : '$code: ${message ?? e.message ?? 'Prediction provider is unavailable.'}');
     }
   }
 
@@ -69,7 +71,8 @@ class PredictionApiService {
       print('[PredictionApiService] Error fetching today predictions: $e');
       final body = e.response?.data;
       final message = body is Map ? body['message']?.toString() : null;
-      throw ServerException(message ?? e.message ?? 'Prediction provider is unavailable.');
+      final code = body is Map ? body['error']?.toString() : null;
+      throw ServerException(code == null ? (message ?? e.message ?? 'Prediction provider is unavailable.') : '$code: ${message ?? e.message ?? 'Prediction provider is unavailable.'}');
     }
   }
 }

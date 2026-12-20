@@ -1,10 +1,12 @@
+import '../../../services/api_auth_service.dart';
 import 'package:dio/dio.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/errors/exceptions.dart';
 
 class BackendApiService {
   final Dio dio;
 
-  BackendApiService(this.dio);
+  BackendApiService(this.dio) { ApiAuthService.instance.configureDio(dio); }
 
   String get _base => ApiConstants.backendUrl;
 

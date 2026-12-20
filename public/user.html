@@ -37,7 +37,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 .teams{display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:10px}
 .score{font-size:20px;font-weight:900;color:var(--cyan)}
 .hidden{display:none!important}
-</style>
+.dashboard{max-width:1100px;margin:20px auto;padding:0 24px}.dash-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.dash-card{background:#171e26;border:1px solid #27323d;border-radius:13px;padding:18px}.dash-card h3{font-size:14px;margin:0 0 14px}.dash-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.dash-stat strong{font-size:24px;display:block}.dash-stat small,.dash-muted{color:#84919e;font-size:11px}.dash-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #26313b;font-size:12px}.dash-row span{color:#84919e}.dash-row strong{text-align:right}.dash-avatar{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#08d1ad;color:#05221d;font-weight:900;margin-right:10px}.dash-progress{height:7px;background:#27323b;border-radius:8px;overflow:hidden;margin:12px 0}.dash-progress i{display:block;height:100%;background:#08d1ad;width:0}.dash-bars{height:150px;display:flex;align-items:end;gap:5px;padding:10px 0}.dash-bars i{flex:1;background:#078c76;border-radius:3px 3px 0 0;min-height:2px}.dash-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.dash-btn{border:0;border-radius:8px;padding:9px 12px;background:#08d1ad;color:#05221d;font-weight:800;cursor:pointer;font-size:12px}.dash-btn.alt{background:#26323c;color:#dbe4eb}.dash-plan{border:1px solid #2a3540;border-radius:10px;padding:12px;margin:8px 0}.dash-plan b{display:block}.dash-notice{font-size:12px;color:#8df2d5;margin:8px 0}.dash-key{font-family:monospace;color:#9ba8b4;font-size:11px}@media(max-width:850px){.dash-grid{grid-template-columns:1fr 1fr}.dash-stats{grid-template-columns:1fr 1fr}}@media(max-width:560px){.dash-grid{grid-template-columns:1fr}.dash-stats{grid-template-columns:1fr 1fr}}</style>
 </head>
 <body>
 <div class="shell">
@@ -88,95 +88,24 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 </div>
 
 <script>
-const TOKEN_KEY = 'gv_user_token';
-const EMAIL_KEY = 'gv_user_email';
-let mode = 'login';
-
-function setMode(m){
-  mode = m;
-  document.getElementById('tabLogin').classList.toggle('active', m === 'login');
-  document.getElementById('tabReg').classList.toggle('active', m === 'register');
-  document.getElementById('nameField').classList.toggle('hidden', m === 'login');
-  document.getElementById('submitBtn').textContent = m === 'login' ? 'Sign In' : 'Create Account';
-  const msg = document.getElementById('authMsg');
-  msg.className = 'msg';
-  msg.textContent = '';
-}
-
-function showMsg(text, ok){
-  const el = document.getElementById('authMsg');
-  el.textContent = text;
-  el.className = 'msg ' + (ok ? 'ok' : 'error');
-}
-
-function updateUI(){
-  const token = localStorage.getItem(TOKEN_KEY);
-  const email = localStorage.getItem(EMAIL_KEY);
-  const loggedIn = Boolean(token);
-  document.getElementById('authView').classList.toggle('hidden', loggedIn);
-  document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
-  const badge = document.getElementById('userBadge');
-  badge.classList.toggle('hidden', !loggedIn);
-  if (loggedIn) badge.textContent = email || 'Signed in';
-}
-
-function logout(){
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(EMAIL_KEY);
-  updateUI();
-}
-
-document.getElementById('authForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
-  const payload = {
-    email: document.getElementById('email').value.trim(),
-    password: document.getElementById('password').value
-  };
-  if (mode === 'register') payload.name = document.getElementById('name').value.trim();
-  try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || data.error || 'Authentication failed');
-    localStorage.setItem(TOKEN_KEY, data.token);
-    localStorage.setItem(EMAIL_KEY, (data.user && data.user.email) || payload.email);
-    updateUI();
-  } catch (err) {
-    showMsg(err.message, false);
-  }
-});
-
-async function loadMatches(){
-  const grid = document.getElementById('matchesGrid');
-  try {
-    const res = await fetch('/sports/live');
-    const data = await res.json();
-    const matches = Array.isArray(data) ? data : (data.matches || data.events || []);
-    if (!matches.length) {
-      grid.innerHTML = '<div style="color:var(--muted)">No live matches right now.</div>';
-      return;
-    }
-    grid.innerHTML = matches.slice(0, 24).map(m => `
-      <div class="match">
-        <div class="match-top"><span>${m.league || m.sport || 'Live'}</span><span>${m.status || ''}</span></div>
-        <div class="teams">
-          <span>${m.homeTeam || m.home || 'Home'}</span>
-          <span class="score">${m.homeScore ?? '-'} : ${m.awayScore ?? '-'}</span>
-          <span>${m.awayTeam || m.away || 'Away'}</span>
-        </div>
-      </div>
-    `).join('');
-  } catch (err) {
-    grid.innerHTML = '<div style="color:var(--red)">Failed to load matches.</div>';
-  }
-}
-
-updateUI();
-loadMatches();
+const TOKEN_KEY='gv_user_token',EMAIL_KEY='gv_user_email';let dashAccount={},dashUsage={},dashKeys=[];
+function authToken(){return localStorage.getItem(TOKEN_KEY)||''}
+function dashMsg(t){document.getElementById('dashNotice').textContent=t}
+function dashEsc(v){return String(v??'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+async function dashApi(url,options){options=options||{};const res=await fetch(url,Object.assign({},options,{headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+authToken()},options.headers||{})}));const data=await res.json().catch(function(){return{}});if(!res.ok)throw new Error(data.message||data.error||'Request failed');return data}
+function setMode(m){mode=m;document.getElementById('tabLogin').classList.toggle('active',m==='login');document.getElementById('tabReg').classList.toggle('active',m==='register');document.getElementById('nameField').classList.toggle('hidden',m==='login');document.getElementById('submitBtn').textContent=m==='login'?'Sign In':'Create Account'}
+function showMsg(t,ok){const e=document.getElementById('authMsg');e.textContent=t;e.className='msg '+(ok?'ok':'error')}
+function updateUI(){const logged=!!authToken(),email=localStorage.getItem(EMAIL_KEY);document.getElementById('authView').classList.toggle('hidden',logged);document.getElementById('accountDashboard').classList.toggle('hidden',!logged);document.getElementById('logoutBtn').classList.toggle('hidden',!logged);document.getElementById('userBadge').classList.toggle('hidden',!logged);if(logged)document.getElementById('userBadge').textContent=email||'Signed in';}
+async function logout(){try{if(authToken())await dashApi('/auth/logout',{method:'POST'})}catch(e){}localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(EMAIL_KEY);updateUI()}
+document.getElementById('authForm').addEventListener('submit',async function(e){e.preventDefault();const payload={email:document.getElementById('email').value.trim(),password:document.getElementById('password').value};if(mode==='register')payload.name=document.getElementById('name').value.trim();try{const res=await fetch(mode==='login'?'/auth/login':'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.message||data.error||'Authentication failed');localStorage.setItem(TOKEN_KEY,data.token);localStorage.setItem(EMAIL_KEY,(data.user&&data.user.email)||payload.email);updateUI();await loadDashboard()}catch(err){showMsg(err.message,false)}});
+function decodeJwt(){try{return JSON.parse(atob(authToken().split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch(e){return{}}}
+function fmtDate(v){if(!v)return'—';const d=new Date(v);return isNaN(d)?'—':d.toLocaleDateString()}
+async function loadDashboard(){if(!authToken())return;try{const results=await Promise.all([dashApi('/developer/account'),dashApi('/developer/usage'),dashApi('/developer/api-keys'),dashApi('/developer/plans')]);dashAccount=results[0];dashUsage=results[1];dashKeys=results[2].keys||[];drawDash();drawPlans(results[3].plans||[])}catch(e){dashMsg(e.message)}}
+function drawDash(){const jwt=decodeJwt(),email=jwt.email||localStorage.getItem(EMAIL_KEY)||'Member',name=email.split('@')[0].replace(/[._-]/g,' '),plan=dashAccount.plan||{},sub=dashAccount.subscription||{},u=dashUsage;const set=function(id,v){document.getElementById(id).textContent=v};set('dName',name);set('dEmail',email);set('dAvatar',name.slice(0,2).toUpperCase());set('dId',(jwt.sub||'—').slice(0,12));set('dSince',fmtDate(sub.startsAt));set('dPlan',plan.name||'Free');set('dStatus',sub.status||'Active');set('dQuota',Number(plan.dailyQuota||0).toLocaleString());set('dKeyCount',dashKeys.length+' of '+(plan.maxApiKeys||1)+' used');set('dExpiry',sub.expiresAt?fmtDate(sub.expiresAt):'No expiry');set('dAi',dashAccount.aiPredictions?'Enabled · '+dashAccount.aiPredictionQuota:'Not included');const today=Number(u.today||0),limit=Number(plan.dailyQuota||u.dailyQuota||0),pct=limit?Math.min(100,Math.round(today/limit*100)):0;[['dToday',today],['dLimit',limit],['dWeek',u.last7||0],['dPeak',u.peak||0],['dUsageToday',today],['dUsageWeek',u.last7||0],['dUsageMonth',u.last30||0],['dAverage',u.averagePerDay||0],['dUsed',today],['dLimit2',limit],['dLeft',Math.max(0,limit-today)]].forEach(function(x){set(x[0],Number(x[1]).toLocaleString())});set('dTotal',Number(u.last30||0).toLocaleString()+' total requests in the last 30 days');const days=u.days||[],busy=days.reduce(function(a,b){return b.requests>a.requests?b:a},days[0]||{requests:0});set('dBusy',busy.day||'—');document.getElementById('dRing').style.background='conic-gradient(#08d1ad '+pct+'%,#26323c 0)';set('dRing',pct+'%');document.getElementById('dProgress').style.width=pct+'%';const max=Math.max(1,...days.map(function(x){return x.requests}));document.getElementById('dBars').innerHTML=days.map(function(x){return '<i title="'+dashEsc(x.day)+': '+x.requests+'" style="height:'+Math.max(2,x.requests/max*100)+'%"></i>'}).join('');document.getElementById('dKeys').innerHTML=dashKeys.length?dashKeys.map(function(k){return '<div class="dash-row"><span>'+dashEsc(k.name)+'<br><small class="dash-key">••••'+dashEsc(k.lastFour)+'</small></span><strong>'+dashEsc(k.status)+'</strong></div>'}).join(''):'No API keys generated yet.'}
+function drawPlans(plans){document.getElementById('dPlans').innerHTML=plans.map(function(p){return '<div class="dash-plan"><b>'+dashEsc(p.name)+'</b><strong>'+(p.price===0?'Free':dashEsc(p.currency)+' '+dashEsc(p.price)+' / '+dashEsc(p.interval))+'</strong><small class="dash-muted" style="display:block">'+dashEsc(p.dailyQuota)+' requests/day · '+dashEsc(p.maxApiKeys)+' keys · '+(p.aiPredictions?'AI predictions':'No AI predictions')+'</small>'+(p.id==='free'?'':'<button class="dash-btn" style="margin-top:8px" onclick="askUpgrade(\''+dashEsc(p.id)+'\')">Request upgrade</button>')+'</div>'}).join('')}
+async function askUpgrade(id){try{await dashApi('/developer/upgrade-requests',{method:'POST',body:JSON.stringify({planId:id,message:'Upgrade requested from GoalVibe account dashboard.'})});dashMsg('Upgrade request sent. Administrator approval is required.')}catch(e){dashMsg(e.message)}}
+async function loadMatches(){const grid=document.getElementById('matchesGrid');try{const res=await fetch('/sports/live');const body=await res.json();const rows=Array.isArray(body)?body:(body.matches||body.events||body.response||[]);if(!rows.length){grid.innerHTML='<div class="muted">No live matches right now.</div>';return;}grid.innerHTML=rows.slice(0,24).map(function(m){const home=m.homeTeam||m.home||m.teams?.home?.name||'Home';const away=m.awayTeam||m.away||m.teams?.away?.name||'Away';const hs=m.homeScore??m.goals?.home??'-',as=m.awayScore??m.goals?.away??'-';return '<div class="match"><div class="match-top"><span>'+dashEsc(m.league?.name||m.league||m.sport||'Live')+'</span><span>'+dashEsc(m.status?.long||m.status||'')+'</span></div><div class="teams"><span>'+dashEsc(home)+'</span><span class="score">'+dashEsc(hs)+' : '+dashEsc(as)+'</span><span>'+dashEsc(away)+'</span></div></div>'}).join('')}catch(e){grid.innerHTML='<div style="color:var(--red)">Failed to load matches.</div>'}}
+updateUI();loadMatches();if(authToken())loadDashboard();
 </script>
 </body>
 </html>
