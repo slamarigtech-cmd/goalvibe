@@ -442,6 +442,15 @@ app.delete('/admin/users/:id/sessions',requirePermission('users.manage'),async(r
 
 app.get('/developer/plans',async(req,res)=>{try{res.json({plans:await apiMarketplace.listPlans()});}catch(e){res.status(503).json({error:e.code||'PLANS_UNAVAILABLE',message:e.message});}});
 app.get('/developer/account',requirePermission('profile.read'),async(req,res)=>{try{const subscription=await apiMarketplace.getSubscription(req.auth.sub);const plan=(await apiMarketplace.listPlans({includeInactive:true})).find(p=>p.id===subscription.planId)||null;res.json({subscription,plan,aiPredictions:Boolean(plan?.aiPredictions&&plan?.aiPredictionQuota>0),aiPredictionQuota:plan?.aiPredictionQuota||0});}catch(e){res.status(503).json({error:e.code||'ACCOUNT_UNAVAILABLE',message:e.message});}});
+app.get('/developer/usage',requirePermission('profile.read'),async(req,res)=>{try{
+ const keys=await apiMarketplace.listKeys(req.auth.sub);
+ const now=new Date(),days=[];
+ for(let offset=29;offset>=0;offset--){const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()-offset));const day=date.toISOString().slice(0,10);let requests=0;for(const key of keys){const value=await sharedCache.get('goalvibe:marketplace:usage:'+key.id+':'+day);const count=Number(value);if(Number.isFinite(count))requests+=count;}days.push({date,day,requests});}
+ const total=days.reduce((sum,row)=>sum+row.requests,0),today=days[days.length-1]?.requests||0,last7=days.slice(-7).reduce((sum,row)=>sum+row.requests,0),peak=Math.max(0,...days.map(row=>row.requests));
+ const plan=(await apiMarketplace.getSubscription(req.auth.sub));
+ const planDetails=(await apiMarketplace.listPlans({includeInactive:true})).find(p=>p.id===plan.planId)||null;
+ res.json({today,last7,last30:total,averagePerDay:Math.round(total/30),peak,dailyQuota:planDetails?.dailyQuota||0,days,keys:keys.length});
+ }catch(e){res.status(503).json({error:e.code||'USAGE_UNAVAILABLE',message:e.message});}});
 app.get('/developer/api-keys',requirePermission('api_clients.self.read'),async(req,res)=>{try{res.json({keys:await apiMarketplace.listKeys(req.auth.sub)});}catch(e){res.status(503).json({error:e.code||'API_KEYS_UNAVAILABLE',message:e.message});}});
 app.post('/developer/api-keys',requirePermission('api_clients.self.manage'),async(req,res)=>{try{const result=await apiMarketplace.createKey(req.auth.sub,{name:req.body?.name});res.status(201).json(result);}catch(e){const status=e.code==='API_KEY_LIMIT'||e.code==='SUBSCRIPTION_INACTIVE'||e.code==='PLAN_INACTIVE'?403:e.code==='PERSISTENT_STORAGE_REQUIRED'||e.code==='PERSISTENT_STORAGE_FAILED'?503:400;res.status(status).json({error:e.code||'API_KEY_CREATE_FAILED',message:e.message});}});
 app.delete('/developer/api-keys/:id',requirePermission('api_clients.self.manage'),async(req,res)=>{try{res.json(await apiMarketplace.revokeKey(req.auth.sub,req.params.id));}catch(e){res.status(e.code==='API_KEY_NOT_FOUND'?404:503).json({error:e.code||'API_KEY_REVOKE_FAILED',message:e.message});}});
