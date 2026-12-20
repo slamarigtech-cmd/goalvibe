@@ -2004,18 +2004,30 @@ async function findMatch(fixtureId) {
   const numId = Number(fixtureId);
   if (MATCH_LOOKUP.has(numId)) return MATCH_LOOKUP.get(numId);
 
-  // SportScore uses stable synthetic numeric IDs. Resolve the original match
-  // from its public widget feed before attempting provider-specific detail APIs.
-  try {
-    const sportScoreMatches = await sportScoreService.getFootballMatches(50);
-    const match = sportScoreMatches.find((item) => Number(item.providerFixtureId || item.id) === numId);
-    if (match) {
-      const normalized = normalizeSimpleFixture(match, 'sportscore.com');
-      const [enriched] = await enrichSportScoreFixtures([normalized]);
-      MATCH_LOOKUP.set(numId, enriched);
-      return enriched;
+  // GoalVibe uses a synthetic numeric fixture ID for SportScore matches.
+  // Resolve it against the dated fixtures endpoint (which includes upcoming and
+  // completed events), then retain SportScore's real match ID/slug for details.
+  const baseDate = new Date().toISOString().slice(0, 10);
+  const fixtureDates = [baseDate];
+  for (const offset of [-1, 1]) {
+    const date = new Date(`${baseDate}T12:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() + offset);
+    fixtureDates.push(date.toISOString().slice(0, 10));
+  }
+  for (const date of fixtureDates) {
+    try {
+      const sportScoreMatches = await sportScoreService.getFootballFixtures(date, undefined, 100);
+      const match = sportScoreMatches.find((item) => Number(item.providerFixtureId || item.id) === numId);
+      if (match) {
+        const normalized = normalizeSimpleFixture(match, 'sportscore.com');
+        const [enriched] = await enrichSportScoreFixtures([normalized]);
+        MATCH_LOOKUP.set(numId, enriched);
+        return enriched;
+      }
+    } catch (error) {
+      console.warn(`[match] SportScore fixture lookup failed for ${date}:`, error.message);
     }
-  } catch (_) { }
+  }
 
   // Try ESPN match summary
   try {
