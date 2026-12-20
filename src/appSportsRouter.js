@@ -4,6 +4,7 @@ const express = require('express');
 const { capabilityCatalog, getData } = require('./providerDataService');
 const { getSport, SPORT_CATALOG } = require('./modules/sports/catalog');
 const sharedCache = require('./sharedCache');
+const localRateBuckets = new Map();
 
 function createAppSportsRouter(providerConfig) {
   const router = express.Router();
@@ -13,11 +14,19 @@ function createAppSportsRouter(providerConfig) {
   router.use(async (req, res, next) => {
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const bucket = Math.floor(Date.now() / 60000);
-    const count = await sharedCache.increment(`goalvibe:app-sports:${ip}:${bucket}`, 90);
-    if (count === null) return res.status(503).json({
-      error: 'APP_RATE_LIMIT_UNAVAILABLE',
-      message: 'Live sports service is temporarily unavailable.'
-    });
+    let count = await sharedCache.increment(`goalvibe:app-sports:${ip}:${bucket}`, 90);
+    // Keep the public read-only app feed available on deployments without Redis;
+    // Redis-backed counters are used whenever shared storage is configured.
+    if (count === null) {
+      const key = `${ip}:${bucket}`;
+      count = (localRateBuckets.get(key) || 0) + 1;
+      localRateBuckets.set(key, count);
+      if (localRateBuckets.size > 5000) {
+        for (const [entry] of localRateBuckets) {
+          if (!entry.endsWith(`:${bucket}`)) localRateBuckets.delete(entry);
+        }
+      }
+    }
     if (count > 120) return res.status(429).json({
       error: 'APP_RATE_LIMITED',
       message: 'Too many requests. Please retry shortly.'
