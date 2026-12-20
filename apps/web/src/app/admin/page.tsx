@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Activity, ShieldCheck, Users, Boxes, Globe, KeyRound, ScrollText, Settings, Radio, BookOpen, ArrowUpRight, Server, Gauge, Database } from "lucide-react";
 
@@ -37,6 +38,6 @@ export default function AdminPage() {
   </main>;
 }
 
-function Metric({icon,label,value,detail}:{icon:React.ReactNode;label:string;value:string;detail:string}) {
+function Metric({icon,label,value,detail}:{icon:ReactNode;label:string;value:string;detail:string}) {
   return <div className="panel" style={{padding:15,display:"flex",alignItems:"center",gap:12,borderColor:"#29425f",background:"linear-gradient(145deg,rgba(17,39,68,.86),rgba(7,19,37,.94))"}}><span style={{width:38,height:38,borderRadius:12,display:"grid",placeItems:"center",background:"rgba(72,145,239,.14)",color:"#91c5ff"}}>{icon}</span><div><div className="muted" style={{fontSize:10}}>{label}</div><strong style={{display:"block",fontSize:15,marginTop:2}}>{value}</strong><span className="muted" style={{fontSize:10}}>{detail}</span></div></div>;
 }
