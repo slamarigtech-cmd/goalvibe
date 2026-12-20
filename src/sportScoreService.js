@@ -191,9 +191,24 @@ async function getWidget(widget, params = {}) {
   }
   const query = { ...params, sport, src:'goalvibe' };
   delete query.sportPath;
-  const response = await client.get(`/api/widget/${widget}/`, { params:query });
-  const payload = response.data;
-  if (!payload || typeof payload !== 'object') throw Object.assign(new Error('SportScore returned an invalid JSON payload.'), { code:'INVALID_PROVIDER_RESPONSE' });
+  const response = await client.get(`/api/widget/${widget}/`, { params:query, validateStatus:() => true });
+  if (response.status < 200 || response.status >= 300) {
+    const error = Object.assign(new Error(`SportScore ${widget} endpoint returned HTTP ${response.status}.`), {
+      code:response.status === 404 ? 'PROVIDER_RESOURCE_NOT_FOUND' : 'PROVIDER_HTTP_ERROR',
+      status:response.status,
+      provider:'sportscore',
+      resource:widget
+    });
+    throw error;
+  }
+  let payload = response.data;
+  if (typeof payload === 'string') {
+    try { payload = JSON.parse(payload); }
+    catch (_) { throw Object.assign(new Error('SportScore returned a non-JSON response for a successful request.'), { code:'INVALID_PROVIDER_RESPONSE', provider:'sportscore', resource:widget }); }
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw Object.assign(new Error('SportScore returned an invalid JSON object.'), { code:'INVALID_PROVIDER_RESPONSE', provider:'sportscore', resource:widget });
+  }
   return payload;
 }
 

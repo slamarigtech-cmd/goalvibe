@@ -21,7 +21,7 @@ const footballData = axios.create({
 const sportsDb = axios.create({baseURL:'https://www.thesportsdb.com/api/v1/json/3',timeout:12000});
 
 const CAPABILITIES = Object.freeze({
-  sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],resourcesBySport:{football:['matches','match','team','standings','topscorers','player','bracket','tracker'],basketball:['matches','match','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],cricket:['matches','match','team','standings','topscorers','player','bracket','tracker'],tennis:['matches','match','team','standings','topscorers','player','bracket','tracker']},credentialRequired:false},
+  sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],resourcesBySport:{football:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker'],basketball:['matches','match','events','lineups','statistics','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],cricket:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker'],tennis:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker']},credentialRequired:false},
   sportapi:{sports:['football','basketball','hockey'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head','plays'],resourcesBySport:{football:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head'],basketball:['matches','match','statistics','standings','leagues','teams','players','head-to-head'],hockey:['matches','match','events','plays','statistics','standings','leagues','teams','players','head-to-head']},credentialRequired:true},
   espn:{sports:['football','basketball','tennis','cricket','rugby','baseball','hockey','american-football','volleyball','handball','motorsport','mma'],resources:['matches','match','events','lineups','statistics','squads','leaders','bracket'],resourcesBySport:{football:['matches','match','events','lineups','statistics','squads','leaders','bracket'],basketball:['matches','match'],tennis:['matches','match'],cricket:['matches','match'],rugby:['matches','match'],baseball:['matches','match'],hockey:['matches','match'],'american-football':['matches','match'],volleyball:['matches','match'],handball:['matches','match'],motorsport:['matches','match'],mma:['matches','match']},credentialRequired:false},
   'api-football':{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','players','head-to-head'],credentialRequired:true},
@@ -34,6 +34,60 @@ const CAPABILITIES = Object.freeze({
 function capabilityCatalog() {
   return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
 }
+function findSportScoreMatchReference(fixtures, requestedId) {
+  const requested = String(requestedId || '');
+  const match = (Array.isArray(fixtures) ? fixtures : []).find(item =>
+    String(item.providerFixtureId || item.id || '') === requested ||
+    String(item.providerMatchId || '') === requested ||
+    String(item.providerMatchSlug || '') === requested
+  );
+  if (!match) return null;
+  return {
+    id:match.providerMatchId ? String(match.providerMatchId) : null,
+    slug:match.providerMatchSlug ? String(match.providerMatchSlug) : null
+  };
+}
+
+async function getSportScoreMatchByFixtureId(sport, requestedId, date, bySlug = false) {
+  const requested = String(requestedId || '').trim();
+  if (!requested) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
+  if (sport !== 'football' || !/^\d+$/.test(requested)) return sportScore.getMatch(sport, requested, bySlug);
+  const baseDate = date || new Date().toISOString().slice(0,10);
+  const candidates = [baseDate];
+  for (const offset of [-1, 1]) {
+    const d = new Date(`${baseDate}T12:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() + offset);
+    candidates.push(d.toISOString().slice(0,10));
+  }
+  for (const fixtureDate of candidates) {
+    try {
+      const fixtures = await sportScore.getFootballFixtures(fixtureDate, undefined, 100);
+      const reference = findSportScoreMatchReference(fixtures, requested);
+      if (reference?.id) return sportScore.getMatch(sport, reference.id, false);
+      if (reference?.slug) return sportScore.getMatch(sport, reference.slug, true);
+    } catch (error) {
+      if (error.response?.status !== 404) throw error;
+    }
+  }
+  throw Object.assign(new Error('SportScore could not resolve this GoalVibe fixture ID to a provider match ID. Refresh the fixtures list and try again.'), { code:'PROVIDER_MATCH_NOT_FOUND' });
+}
+
+function sportScoreDetailResource(payload, keys) {
+  const roots = [payload, payload?.match, payload?.data, payload?.response].filter(Boolean);
+  for (const root of roots) {
+    for (const key of keys) {
+      const value = root?.[key];
+      if (Array.isArray(value)) return value;
+      if (value && typeof value === 'object') {
+        if (Array.isArray(value.items)) return value.items;
+        if (Array.isArray(value.response)) return value.response;
+        return value;
+      }
+    }
+  }
+  return [];
+}
+
 function unsupported(provider,sport,resource) {
   const error=new Error(`Selected provider "${provider}" does not support ${resource} for ${sport}. No other provider was queried.`);
   error.code='UNSUPPORTED_CAPABILITY'; error.provider=provider; error.sport=sport; error.resource=resource; return error;
@@ -58,7 +112,19 @@ async function getData(provider,sport,resource,params={}) {
         }
         return sportScore.getMatches(sp,params.limit);
       }
-      case 'match': return sportScore.getMatch(sp,matchId||slug,!matchId&&Boolean(slug));
+      case 'match': return matchId ? getSportScoreMatchByFixtureId(sp, matchId, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-'))) : sportScore.getMatch(sp, slug, true);
+      case 'events': {
+        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-')));
+        return { response:sportScoreDetailResource(detail, ['events','timeline','incidents','match_events']) };
+      }
+      case 'lineups': {
+        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date);
+        return { response:sportScoreDetailResource(detail, ['lineups','formations','rosters']) };
+      }
+      case 'statistics': {
+        const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date);
+        return { response:sportScoreDetailResource(detail, ['statistics','stats','team_statistics','teamStats']) };
+      }
       case 'team': return sportScore.getTeam(sp,slug,params.limit);
       case 'standings': return sportScore.getStandings(sp,slug);
       case 'topscorers': return sportScore.getTopScorers(sp,slug,params.stat,params.limit);
@@ -66,7 +132,7 @@ async function getData(provider,sport,resource,params={}) {
       case 'leaders': return sportScore.getLeaders(sp,slug,params.limit);
       case 'team-leaders': return sportScore.getTeamLeaders(sp,slug,params.limit);
       case 'bracket': return sportScore.getBracket(sp,slug);
-      case 'tracker': return sportScore.getTracker(sp,matchId);
+      case 'tracker': { const detail = await getSportScoreMatchByFixtureId(sp, matchId||slug, params.date, Boolean(slug && slug === matchId && String(matchId).includes('-'))); const providerId = detail?.match?.id || detail?.id || matchId; return sportScore.getTracker(sp, providerId); }
     }
   }
   if(id==='sportapi') {
@@ -154,4 +220,4 @@ async function getData(provider,sport,resource,params={}) {
   throw unsupported(id,sp,resource);
 }
 
-module.exports={CAPABILITIES,capabilityCatalog,getData};
+module.exports={CAPABILITIES,capabilityCatalog,getData,findSportScoreMatchReference,getSportScoreMatchByFixtureId};

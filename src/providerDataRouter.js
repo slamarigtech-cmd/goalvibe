@@ -1,40 +1,59 @@
 'use strict';
 
-const express=require('express');
-const {capabilityCatalog,getData}=require('./providerDataService');
+const express = require('express');
+const crypto = require('crypto');
+const { capabilityCatalog, getData } = require('./providerDataService');
+const { selectedProviders, fetchSelected, hasUsableData } = require('./appSportsRouter');
+const sharedCache = require('./sharedCache');
 
 function createProviderDataRouter(providerConfig) {
-  const router=express.Router();
-  router.get('/capabilities',async(req,res)=>{
-    const config=await providerConfig.getConfig();
-    res.json({mode:'single',selectedProvider:config.primary,providers:capabilityCatalog().map(item=>({...item,selected:item.id===config.primary,enabled:item.id===config.primary}))});
+  const router = express.Router();
+  router.get('/capabilities', async (req, res) => {
+    const config = await providerConfig.getConfig();
+    const selected = selectedProviders(config);
+    res.json({
+      mode:config.mode || (selected.length > 1 ? 'multi' : 'single'),
+      selectedProvider:config.primary, selectedProviders:selected,
+      providers:capabilityCatalog().map(item => ({ ...item, selected:selected.includes(item.id), enabled:selected.includes(item.id), role:config.providers?.[item.id]?.role || 'disabled' }))
+    });
   });
-  router.get('/:sport/:resource',async(req,res)=>{
-    const {sport,resource}=req.params;
-    const config=await providerConfig.getConfig();
-    const provider=config.primary;
-    if(!provider||config.providers?.[provider]?.enabled!==true) return res.status(503).json({error:'NO_PROVIDER_SELECTED',response:[],providerMode:'single'});
-    try{
-      const data=await getData(provider,sport,resource,{...req.query});
-      res.json({response:data?.response??data,data: data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage: {supported:true},...(provider==='sportscore'?{attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'}}:{})});
-    }catch(error){
-      const status=error.code==='PROVIDER_NOT_CONFIGURED'?503:error.code==='UNSUPPORTED_CAPABILITY'?422:error.code==='INVALID_ARGUMENT'?400:502;
-      res.status(status).json({error:error.code||'PROVIDER_FAILURE',message:error.message,provider,sport,resource,providerMode:'single',fallbackAttempted:false});
+
+  async function handle(req, res, id) {
+    const sport = req.params.sport;
+    const resource = req.params.resource;
+    const config = await providerConfig.getConfig();
+    const providers = selectedProviders(config);
+    if (!providers.length) return res.status(503).json({ error:'NO_PROVIDER_SELECTED', response:[], providerMode:'single' });
+    const params = { ...req.query, ...(id ? { id, slug:req.query.slug || id } : {}) };
+    const hash = crypto.createHash('sha256').update(JSON.stringify({ providers, sport, resource, params })).digest('hex');
+    const key = `goalvibe:provider-data:v2:${hash}`;
+    const ttl = ({matches:20,match:20,events:12,statistics:20,lineups:60,tracker:8,standings:900,player:21600,team:21600,topscorers:900,bracket:900})[resource] || 60;
+    try {
+      const cached = await sharedCache.get(key);
+      if (cached && hasUsableData(cached.response)) return res.json({ ...cached, cache:'hit' });
+      const selected = await sharedCache.singleFlight(key, () => fetchSelected(config, sport, resource, params));
+      const payload = {
+        response:selected.result?.response ?? selected.result?.data ?? selected.result,
+        provider:selected.provider, source:selected.provider, sport, resource,
+        providerMode:providers.length > 1 ? 'multi' : 'single', selectedProviders:providers,
+        attemptedProviders:selected.attempted, providerFailures:selected.failures,
+        fallbackAttempted:selected.attempted.length > 1,
+        coverage:{supported:true},
+        ...(selected.provider === 'sportscore' ? { attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'} } : {})
+      };
+      await sharedCache.set(key, payload, ttl, Math.max(ttl * 6, 300));
+      return res.json({ ...payload, cache:'miss' });
+    } catch (error) {
+      const stale = await sharedCache.getStale(key);
+      if (stale && hasUsableData(stale.response)) return res.json({ ...stale, cache:'stale', staleFallback:true });
+      const status = error.code === 'NO_PROVIDER_SELECTED' ? 503 : error.code === 'INVALID_ARGUMENT' ? 400 : 502;
+      return res.status(status).json({ error:error.code || 'PROVIDER_FAILURE', message:error.message, failures:error.failures || [], providerMode:providers.length > 1 ? 'multi' : 'single', selectedProviders:providers, fallbackAttempted:providers.length > 1 });
     }
-  });
-  router.get('/:sport/:resource/:id',async(req,res)=>{
-    const {sport,resource,id}=req.params;
-    const config=await providerConfig.getConfig();
-    const provider=config.primary;
-    if(!provider||config.providers?.[provider]?.enabled!==true) return res.status(503).json({error:'NO_PROVIDER_SELECTED',providerMode:'single'});
-    try{
-      const data=await getData(provider,sport,resource,{...req.query,id,slug:req.query.slug||id});
-      res.json({response:data?.response??data,data:data?.response!==undefined?undefined:data,provider,source:provider,sport,resource,providerMode:'single',coverage:{supported:true},...(provider==='sportscore'?{attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'}}:{})});
-    }catch(error){
-      const status=error.code==='PROVIDER_NOT_CONFIGURED'?503:error.code==='UNSUPPORTED_CAPABILITY'?422:error.code==='INVALID_ARGUMENT'?400:502;
-      res.status(status).json({error:error.code||'PROVIDER_FAILURE',message:error.message,provider,sport,resource,providerMode:'single',fallbackAttempted:false});
-    }
-  });
+  }
+
+  router.get('/:sport/:resource', (req, res) => handle(req, res, null));
+  router.get('/:sport/:resource/:id', (req, res) => handle(req, res, req.params.id));
   return router;
 }
-module.exports={createProviderDataRouter};
+
+module.exports = { createProviderDataRouter };
