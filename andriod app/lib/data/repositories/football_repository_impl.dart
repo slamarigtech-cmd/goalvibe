@@ -138,25 +138,13 @@ class FootballRepositoryImpl implements FootballRepository {
           await remoteDataSource.getLeagueStandings(leagueId, season);
       if (standings.isNotEmpty) {
         _standingsCache[cacheKey] = _CacheEntry(standings, _standingsTtl);
-        return Right(standings);
       }
-    } catch (_) {
-      // Fall through to secondary provider if primary fails
+      return Right(standings);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } catch (e) {
+      return Left(NetworkFailure('Could not load standings: $e'));
     }
-
-    if (sportsDbDataSource != null) {
-      try {
-        final fallbackStandings =
-            await sportsDbDataSource!.getLeagueStandings(leagueId, season);
-        if (fallbackStandings.isNotEmpty) {
-          _standingsCache[cacheKey] =
-              _CacheEntry(fallbackStandings, _standingsTtl);
-          return Right(fallbackStandings);
-        }
-      } catch (_) {}
-    }
-
-    return const Right([]);
   }
 
   // ─── Events / Timeline ────────────────────────────────────────────────────

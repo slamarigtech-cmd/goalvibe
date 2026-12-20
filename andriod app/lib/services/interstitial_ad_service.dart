@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'admob_service.dart';
+import 'purchase_service.dart';
 
 class InterstitialAdService {
   InterstitialAd? _interstitialAd;
@@ -60,6 +61,10 @@ class InterstitialAdService {
   DateTime? _lastAdShownTime;
 
   void showAd({VoidCallback? onDismissed}) {
+    if (PurchaseService().isAdsRemoved) {
+      onDismissed?.call();
+      return;
+    }
     if (_isLoaded && _interstitialAd != null) {
       _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
         onAdShowedFullScreenContent: (ad) {
@@ -98,6 +103,10 @@ class InterstitialAdService {
     Duration cooldown = const Duration(seconds: 30),
     VoidCallback? onDismissed,
   }) {
+    if (PurchaseService().isAdsRemoved) {
+      onDismissed?.call();
+      return;
+    }
     _actionCount++;
     final now = DateTime.now();
     final timePassed = _lastAdShownTime == null || now.difference(_lastAdShownTime!) >= cooldown;

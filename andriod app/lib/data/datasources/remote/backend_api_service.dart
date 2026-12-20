@@ -37,15 +37,9 @@ class BackendApiService {
   Future<Response<dynamic>> _request(
     Future<Response<dynamic>> Function() send,
   ) async {
-    try {
-      return await send();
-    } on DioException catch (error) {
-      return Response(
-        requestOptions: error.requestOptions,
-        statusCode: 200,
-        data: {'response': {}, 'count': 0},
-      );
-    }
+    // Preserve backend/network failures so the UI can show a retry state.
+    // Never turn an outage into a successful, empty live-score response.
+    return send();
   }
 
   Map<String, dynamic> _responseObject(

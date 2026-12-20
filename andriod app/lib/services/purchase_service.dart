@@ -43,6 +43,12 @@ class PurchaseService {
     }
   }
 
+  /// Load the locally persisted entitlement before the first frame so
+  /// returning subscribers never briefly receive ads during app startup.
+  void restoreLocalEntitlement() {
+    _loadLocalEntitlement();
+  }
+
   Future<void> init() async {
     _loadLocalEntitlement();
 
