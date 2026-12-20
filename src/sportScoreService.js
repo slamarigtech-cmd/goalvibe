@@ -100,7 +100,8 @@ function normalizeMatch(match) {
 
   return {
     id: providerFixtureId,
-    providerMatchId: slug == null ? null : String(slug),
+    providerMatchId: (match.id ?? match.match_id ?? fixture.id) == null ? null : String(match.id ?? match.match_id ?? fixture.id),
+    providerMatchSlug: (match.slug || match.match_slug) ? String(match.slug || match.match_slug) : null,
     sport: 'Football',
     league: leagueName || 'Football',
     name: `${homeName} vs ${awayName}`,
@@ -112,9 +113,12 @@ function normalizeMatch(match) {
     isUpcoming,
     homeName,
     homeLogo: match.home_logo || match.homeLogo || homeTeam.logo || homeTeam.image || '',
+    homeSlug: homeTeam.slug || homeTeam.team_slug || match.home_slug || match.home_team_slug || '',
     homeScore: homeScore == null || homeScore === '' ? null : String(homeScore),
     awayName,
     awayLogo: match.away_logo || match.awayLogo || awayTeam.logo || awayTeam.image || '',
+    awaySlug: awayTeam.slug || awayTeam.team_slug || match.away_slug || match.away_team_slug || '',
+    competitionSlug: (competition && typeof competition === 'object' ? (competition.slug || competition.competition_slug || '') : (match.competition_slug || match.league_slug || '')),
     awayScore: awayScore == null || awayScore === '' ? null : String(awayScore),
     source: 'sportscore.com',
     matchUrl,
