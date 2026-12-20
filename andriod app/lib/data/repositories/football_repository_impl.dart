@@ -9,22 +9,10 @@ import '../../domain/entities/standing.dart';
 import '../../domain/entities/match_event.dart';
 import '../../domain/repositories/football_repository.dart';
 import '../datasources/remote/football_api_service.dart';
-import '../datasources/remote/the_sports_db_service.dart';
 
 class FootballRepositoryImpl implements FootballRepository {
   final FootballApiService remoteDataSource;
-  final TheSportsDbService? sportsDbDataSource; // kept for compatibility
-
-  // ─── In-App Cache Layer ──────────────────────────────────────────────────
-  // These cache at the Flutter layer to avoid re-parsing on screen rebuilds.
-  // Backend has its own server-side cache; this is a second fast layer.
-  static final Map<String, _CacheEntry<List<Standing>>> _standingsCache = {};
-  static final Map<String, _CacheEntry<List<Fixture>>> _fixturesDateCache = {};
-
-  static const Duration _standingsTtl = Duration(hours: 1);
-  static const Duration _fixtureTtl = Duration(minutes: 30);
-
-  FootballRepositoryImpl(this.remoteDataSource, [this.sportsDbDataSource]);
+  FootballRepositoryImpl(this.remoteDataSource);
 
   // ─── Live Fixtures ────────────────────────────────────────────────────────
 
@@ -48,16 +36,8 @@ class FootballRepositoryImpl implements FootballRepository {
     final localStart = DateTime(date.year, date.month, date.day);
     final localEnd = DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
     final dateStr = DateFormat('yyyy-MM-dd').format(localStart);
-    final offsetHours = localStart.timeZoneOffset.inMinutes;
-    final cacheKey = '${dateStr}_tz_$offsetHours';
-
-    final entry = _fixturesDateCache[cacheKey];
-    if (entry != null && !entry.isExpired) {
-      return Right(entry.data);
-    }
-
     try {
-      // Determine all UTC dates overlapped by the user's local calendar day
+      // Query the configured GoalVibe provider for the user's local calendar day
       final utcStartStr = DateFormat('yyyy-MM-dd').format(localStart.toUtc());
       final utcEndStr = DateFormat('yyyy-MM-dd').format(localEnd.toUtc());
 
@@ -81,9 +61,6 @@ class FootballRepositoryImpl implements FootballRepository {
       final fixtures = deduped.values.toList()
         ..sort((a, b) => a.date.compareTo(b.date));
 
-      if (fixtures.isNotEmpty) {
-        _fixturesDateCache[cacheKey] = _CacheEntry(fixtures, _fixtureTtl);
-      }
       return Right(fixtures);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));
@@ -126,19 +103,9 @@ class FootballRepositoryImpl implements FootballRepository {
   @override
   Future<Either<Failure, List<Standing>>> getLeagueStandings(
       int leagueId, int season) async {
-    final cacheKey = '$leagueId-$season';
-
-    final entry = _standingsCache[cacheKey];
-    if (entry != null && !entry.isExpired) {
-      return Right(entry.data);
-    }
-
     try {
       final standings =
           await remoteDataSource.getLeagueStandings(leagueId, season);
-      if (standings.isNotEmpty) {
-        _standingsCache[cacheKey] = _CacheEntry(standings, _standingsTtl);
-      }
       return Right(standings);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));
@@ -179,12 +146,3 @@ class FootballRepositoryImpl implements FootballRepository {
   }
 }
 
-// ─── Internal TTL Cache Entry ────────────────────────────────────────────────
-class _CacheEntry<T> {
-  final T data;
-  final DateTime expiresAt;
-
-  _CacheEntry(this.data, Duration ttl) : expiresAt = DateTime.now().add(ttl);
-
-  bool get isExpired => DateTime.now().isAfter(expiresAt);
-}

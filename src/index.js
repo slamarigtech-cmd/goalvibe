@@ -43,6 +43,7 @@ const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
 const { createProviderDataRouter } = require('./providerDataRouter');
+const { createAppSportsRouter } = require('./appSportsRouter');
 const { createApiMarketplace } = require('./apiMarketplace');
 const apiMarketplace = createApiMarketplace();
 const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
@@ -116,6 +117,7 @@ app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 app.use('/sports/data', requireApiToken, createProviderDataRouter(providerConfig));
+app.use('/app/sports/data', createAppSportsRouter(providerConfig));
 
 function authRateLimit(maxAttempts) {
   return async (req,res,next) => {

@@ -7,7 +7,6 @@ import '../../domain/repositories/football_repository.dart';
 import '../../data/datasources/local/favorites_service.dart';
 import '../../data/repositories/football_repository_impl.dart';
 import '../../data/datasources/remote/football_api_service.dart';
-import '../../data/datasources/remote/the_sports_db_service.dart';
 import 'package:dio/dio.dart';
 import '../../services/notification_service.dart';
 import '../../services/api_auth_service.dart';
@@ -30,15 +29,8 @@ final footballApiServiceProvider = Provider<FootballApiService>((ref) {
   return FootballApiService(ref.read(dioProvider));
 });
 
-final theSportsDbServiceProvider = Provider<TheSportsDbService>((ref) {
-  return TheSportsDbService(ref.read(dioProvider));
-});
-
 final footballRepositoryProvider = Provider<FootballRepository>((ref) {
-  return FootballRepositoryImpl(
-    ref.read(footballApiServiceProvider),
-    ref.read(theSportsDbServiceProvider),
-  );
+  return FootballRepositoryImpl(ref.read(footballApiServiceProvider));
 });
 
 final getLiveFixturesProvider = Provider<GetLiveFixtures>((ref) {
@@ -88,7 +80,7 @@ class FixtureNotifier extends StateNotifier<AsyncValue<List<Fixture>>> {
     result.fold(
       (failure) {
         if (state.hasValue) return;
-        state = const AsyncValue.data([]);
+        state = AsyncValue.error(failure.message, StackTrace.current);
       },
       (fixtures) {
         // Detect in-play goal events and trigger instant notifications
@@ -213,7 +205,7 @@ final fixturesByDateProvider = FutureProvider.family<List<Fixture>, String>((
 ) async {
   final getFixturesByDate = ref.read(getFixturesByDateProvider);
   final result = await getFixturesByDate(dateString);
-  return result.fold((failure) => const <Fixture>[], (fixtures) {
+  return result.fold((failure) => throw failure.message, (fixtures) {
     // Automatically schedule lineup (~45m) & kickoff (~5m) local reminders
     final favIds = ref.read(favoritesProvider);
     NotificationService().scheduleAutoRemindersForFixtures(fixtures, favIds);
