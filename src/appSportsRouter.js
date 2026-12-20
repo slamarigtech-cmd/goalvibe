@@ -89,11 +89,6 @@ function createAppSportsRouter(providerConfig) {
     }
   });
 
-  router.get('/:sport/:resource/:id', async (req, res) => {
-    req.query.id = req.params.id;
-    req.query.slug = req.query.slug || req.params.id;
-    return router.handle(req, res, () => {});
-  });
 
   return router;
 }
