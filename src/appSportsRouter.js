@@ -84,7 +84,7 @@ function createAppSportsRouter(providerConfig) {
   // Accept REST-style /:sport/:resource/:id as well as query-string IDs.
   // Rewrite to the shared resource handler so provider fallback and cache policy stay identical.
   router.get('/:sport/:resource/:id', (req, res, next) => {
-    const query = new URLSearchParams({ ...req.query, id:req.params.id });
+    const query = new URLSearchParams({ ...req.query, id:req.params.id, slug:req.query.slug || req.params.id });
     req.url = `/${req.params.sport}/${req.params.resource}?${query.toString()}`;
     next();
   });
