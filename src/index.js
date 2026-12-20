@@ -1235,7 +1235,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
     }
 
     // 4. Auto-select fallback provider: Season Cache
-    if (ALL_SEASON_FIXTURES.length > 0) {
+    if (providerState.providers['football-data']?.enabled && ALL_SEASON_FIXTURES.length > 0) {
       const matched = ALL_SEASON_FIXTURES.filter(f => f.fixture?.date?.slice(0, 10) === date);
       if (matched.length > 0) {
         for (const f of matched) {
