@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 
 class AppTheme {
@@ -36,16 +35,15 @@ class AppTheme {
       canvasColor: scheme.surface,
       cardColor: surface,
       dividerColor: border,
-      textTheme: GoogleFonts.interTextTheme(
-        ThemeData(brightness: brightness).textTheme,
-      ).apply(bodyColor: foreground, displayColor: foreground).copyWith(
-        headlineSmall: GoogleFonts.poppins(
+      textTheme: ThemeData(brightness: brightness).textTheme
+          .apply(bodyColor: foreground, displayColor: foreground).copyWith(
+        headlineSmall: TextStyle(
           color: foreground, fontWeight: FontWeight.w800, letterSpacing: -0.5,
         ),
         titleLarge: GoogleFonts.poppins(
           color: foreground, fontWeight: FontWeight.w700, letterSpacing: -0.25,
         ),
-        titleMedium: GoogleFonts.inter(
+        titleMedium: TextStyle(
           color: foreground, fontWeight: FontWeight.w700, fontSize: 16,
         ),
         bodyMedium: GoogleFonts.inter(color: foreground),
