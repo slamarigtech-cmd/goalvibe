@@ -353,6 +353,17 @@ app.delete('/admin/plans/:id', requireAdmin, (req, res) => {
   res.json({ plans: servicePlans });
 });
 
+app.get('/auth/admin/status', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    adminEmailConfigured: Boolean(String(process.env.ADMIN_EMAIL || '').trim()),
+    adminPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD),
+    authSecretConfigured: Boolean(String(process.env.AUTH_SECRET || '').length >= 32),
+    mfaConfigured: Boolean(String(process.env.ADMIN_TOTP_SECRET || '').trim()),
+    persistentStorageConfigured: sharedCache.isSharedConfigured(),
+  });
+});
+
 app.post('/auth/admin/login', authRateLimit(5), async (req, res) => {
   try {
     const result = await authService.adminLogin(req.body || {});
