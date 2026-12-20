@@ -15,7 +15,9 @@ test('new password hashes use stronger iterations and old hashes remain verifiab
 
 test('TOTP follows RFC 6238 six-digit SHA-1 vector',()=>{
  assert.equal(verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','287082',59000),true);
+ assert.equal(verifyTotp(' GEZD-GNBV GYT3QOJQGEZDGNBVGY3TQOJQ ',' 287082 ',59000),true);
  assert.equal(verifyTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ','000000',59000),false);
+ assert.equal(verifyTotp('INVALID-SECRET','287082',59000),false);
 });
 
 test('registration issues a short-lived revocable persistent session',async()=>{
