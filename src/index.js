@@ -1280,7 +1280,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
     return res.json({ response: data, source: 'api-football-fallback', count: data.length });
   } catch (err) {
     console.error('[date] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn', 'football-data.org', 'thesportsdb']);
+    sendApiFootballFailure(res, err);
   }
 });
 
@@ -2012,8 +2012,14 @@ app.get('/live-streams', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 async function findMatch(fixtureId) {
   const numId = Number(fixtureId);
-  if (MATCH_LOOKUP.has(numId)) return MATCH_LOOKUP.get(numId);
   const selected = await providerConfig.getConfig();
+  const cachedMatch = MATCH_LOOKUP.get(numId);
+  if (cachedMatch) {
+    const source = String(cachedMatch.source || cachedMatch.provider || '').toLowerCase();
+    const allowed = [selected.primary, ...(selected.backups || [])].filter(Boolean)
+      .some(id => source.includes(id) || Object.prototype.hasOwnProperty.call(cachedMatch.providerIds || {}, id));
+    if (allowed) return cachedMatch;
+  }
 
   // GoalVibe uses a synthetic numeric fixture ID for SportScore matches.
   // Resolve it against the dated fixtures endpoint (which includes upcoming and
@@ -2108,7 +2114,7 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
     MATCH_LOOKUP.set(Number(match.fixture.id), match);
     return res.json({ response: match, source: 'api-football' });
   } catch (err) {
-    return sendApiFootballFailure(res, err, ['espn']);
+    return sendApiFootballFailure(res, err);
   }
 });
 
@@ -2173,7 +2179,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
     return res.json({ response: flattened, source: 'api-football' });
   } catch (err) {
     console.error('[stats] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+    sendApiFootballFailure(res, err);
   }
 });
 
@@ -2230,7 +2236,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
     return res.json({ response: data, source: 'api-football' });
   } catch (err) {
     console.error('[lineups] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+    sendApiFootballFailure(res, err);
   }
 });
 
@@ -2287,7 +2293,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
     return res.json({ response: data, source: 'api-football' });
   } catch (err) {
     console.error('[events] Error:', err.message);
-    sendApiFootballFailure(res, err, ['espn']);
+    sendApiFootballFailure(res, err);
   }
 });
 
