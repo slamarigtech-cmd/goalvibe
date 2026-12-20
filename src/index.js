@@ -999,7 +999,7 @@ function normalizeSimpleFixture(event, provider) {
     isLive: Boolean(event.isLive),
     source: provider,
     sources: [provider],
-    providerIds: { [provider]: String(id), ...(provider === 'sportscore' && event.providerMatchId ? { sportscore: String(event.providerMatchId) } : {}), ...(provider === 'sportscore' && event.providerMatchSlug ? { sportscoreSlug: String(event.providerMatchSlug) } : {}) },
+    providerIds: { [provider]: String(id), ...(['sportscore','sportscore.com'].includes(provider) && event.providerMatchId ? { sportscore: String(event.providerMatchId) } : {}), ...(['sportscore','sportscore.com'].includes(provider) && event.providerMatchSlug ? { sportscoreSlug: String(event.providerMatchSlug) } : {}) },
   };
 }
 
