@@ -3096,10 +3096,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 <body><div class="shell">
 <header><div class="brand"><div class="mark"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M5 66 30 43M9 81 39 58" stroke="#27caff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="42" r="31" fill="#e9f5ff" stroke="#24bfff" stroke-width="4"/><path d="m58 27 11 8-4 14H51l-4-14zM58 11 47 19l1 11 10-7 11 7 2-11zM28 39l12-5 7 12-9 9-10-7zM88 39l-12-5-7 12 9 9 10-7zM45 73l-2-12 10-8 7 4-4 12zM69 73l2-12-10-8-7 4 4 12z" fill="#153b75"/></svg></div><div><strong>Live<span>Sports</span></strong><small>Live sports centre</small></div></div><nav class="header-links"><a href="/docs">API Docs</a><a href="/health">API status</a><a href="/providers/status">Providers</a><a href="/sports/live">Sports feed JSON</a><span id="dashUserBadge" style="display:none;color:#7af0c1;font-weight:700"></span><button id="dashAuthBtn" onclick="openAuthModal()" style="background:linear-gradient(120deg,#1558bc,#087eb6);border:1px solid #258bdf;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign In / Register</button><button id="dashLogoutBtn" onclick="dashLogout()" style="display:none;background:#4b1626;border:1px solid #8b263d;color:#ffd0d8;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:12px">Sign Out</button></nav></header>
 <section class="hero"><div><div class="eyebrow">Scores • Fixtures • Match Centre</div><h1>Every sport. Every moment.</h1><p>Explore live scores, upcoming fixtures, results, match details, team schedules, league standings and player information from the single provider selected in GoalVibe Admin.</p></div><div class="live-pill">● LIVE DATA DASHBOARD</div></section>
-<section class="stats"><div class="stat"><b id="liveCount">—</b><span>LIVE MATCHES</span></div><div class="stat"><b id="upcomingCount">—</b><span>UPCOMING</span></div><div class="stat"><b id="resultsCount">—</b><span>COMPLETED</span></div><div class="stat"><b id="totalCount">—</b><span>EVENTS LOADED</span></div></section>
-<div class="toolbar"><div class="tabs"><button class="active" data-mode="all">All</button><button data-mode="live">Live</button><button data-mode="upcoming">Upcoming</button><button data-mode="results">Results</button></div><input class="search" id="search" placeholder="Search teams, leagues or sports…" aria-label="Search matches"><button class="refresh" id="refresh">↻ Refresh</button></div>
-<div class="section-title"><h2 id="listTitle">All sports events</h2><span id="updated">Connecting to live feed…</span></div>
-<section class="grid" id="matches"><div class="empty">Loading live sports data…</div></section>
+
 <footer class="footer"><span>Live Sports Centre</span><span><a href="/docs">API Docs</a> · <a href="/providers/status">Provider status</a></span></footer>
 </div>
 <script>
@@ -3167,7 +3164,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
      const raw=extract(p.response??p);
      events=raw.map(normalize);
      const provider=p.provider||p.source||p.selectedProvider||'selected provider';
-     $('sportSource').textContent='Source: '+provider+' · Updated '+new Date().toLocaleTimeString()+(p.attribution?' · Powered by SportScore':'');
+     $('sportSource').innerHTML='Source: '+esc(provider)+' · Updated '+esc(new Date().toLocaleTimeString())+(p.attribution?' · <a href="https://sportscore.com/" rel="dofollow" title="Sports data by SportScore">Powered by SportScore</a>':'');
      renderMatches();
    }catch(err){events=[];$('sportMatches').innerHTML='<div class="error">Unable to load '+esc(sport)+' data: '+esc(err.message)+'. The selected backend provider may not support this sport or resource. No backup provider was used.</div>';$('sportSource').textContent='Provider unavailable';}
  }
