@@ -37,9 +37,12 @@ void main() async {
     }
   }
 
+  // Read the saved ad-free entitlement before building any ad widgets.
+  PurchaseService().restoreLocalEntitlement();
+
   runApp(const ProviderScope(child: GoalVibeApp()));
 
-  // Initialize background sync, notifications, purchases & ads asynchronously without blocking first frame
+  // Store connection and ad loading happen after the first frame.
   NotificationService().init();
   BackgroundSyncService.init();
   await PurchaseService().init();
