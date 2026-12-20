@@ -86,7 +86,6 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
   }
 
   Widget _teamBadge(String name, String logo) {
-    final colors = Theme.of(context).colorScheme;
     return Expanded(
       child: Column(
         mainAxisSize: MainAxisSize.min,
