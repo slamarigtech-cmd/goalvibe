@@ -25,7 +25,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 .login-wrap{max-width:420px;margin:60px auto}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
-.field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:#fff;padding:10px 13px;font-size:14px;outline:none}
+.field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:#fff;padding:10px 13px;font-size:14px;outline:none}.hint{font-size:11px;color:var(--muted);margin:5px 0 0}
 .field input:focus,.field select:focus{border-color:var(--cyan)}
 .msg{padding:10px 13px;border-radius:10px;font-size:13px;margin-bottom:14px;display:none}
 .msg.error{display:block;background:#3c1220;border:1px solid #8a243d;color:#ffb4c2}
@@ -69,6 +69,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px
       <div class="field">
         <label for="password">Password</label>
         <input id="password" type="password" required placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="otp">Authenticator code (MFA)</label>
+        <input id="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+        <p class="hint">Enter the current code from the authenticator app configured for the administrator.</p>
       </div>
       <button id="loginBtn" type="submit" class="btn" style="width:100%">Sign In to Admin</button>
     </form>
@@ -154,6 +159,23 @@ function showMsg(id, text, ok){
 }
 function clearMsg(id){ const el = document.getElementById(id); el.className = 'msg'; el.textContent = ''; }
 
+async function checkAdminSetup(){
+  try {
+    const res = await fetch('/auth/admin/status', { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Could not check admin setup.');
+    const missing = [];
+    if (!data.adminEmailConfigured) missing.push('ADMIN_EMAIL');
+    if (!data.adminPasswordConfigured) missing.push('ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD)');
+    if (!data.authSecretConfigured) missing.push('AUTH_SECRET (minimum 32 characters)');
+    if (!data.mfaConfigured) missing.push('ADMIN_TOTP_SECRET');
+    if (!data.persistentStorageConfigured) missing.push('Upstash Redis credentials');
+    if (missing.length) showMsg('loginMsg', 'Admin setup incomplete in Render Environment: ' + missing.join(', ') + '. Add the missing variables and redeploy.', false);
+  } catch (error) {
+    showMsg('loginMsg', 'Unable to check admin configuration: ' + error.message, false);
+  }
+}
+
 function updateView(){
   const token = getToken();
   const loggedIn = Boolean(token);
@@ -180,7 +202,8 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: document.getElementById('email').value.trim(),
-        password: document.getElementById('password').value
+        password: document.getElementById('password').value,
+        otp: document.getElementById('otp').value.trim()
       })
     });
     const data = await res.json();
@@ -189,7 +212,10 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     localStorage.setItem(EMAIL_KEY, (data.user && data.user.email) || document.getElementById('email').value.trim());
     updateView();
   } catch (err) {
-    showMsg('loginMsg', err.message, false);
+    const message = err.message === 'Invalid admin credentials.'
+      ? 'Email or password does not match the configured Render ADMIN_EMAIL and ADMIN_PASSWORD_HASH. Check those environment values; passwords are case-sensitive.'
+      : err.message;
+    showMsg('loginMsg', message, false);
   } finally {
     btn.disabled = false;
   }
@@ -350,6 +376,7 @@ const _origLoadDash = loadDashboard;
 loadDashboard = async function(){ await _origLoadDash(); await loadPlans(); };
 
 updateView();
+checkAdminSetup();
 </script>
 </body>
 </html>
