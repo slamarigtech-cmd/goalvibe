@@ -52,7 +52,7 @@ async function getData(provider,sport,resource,params={}) {
         // The widget matches endpoint is live + recent only, so use it only for non-football sports.
         if (sp === 'football') {
           const date = params.date || new Date().toISOString().slice(0,10);
-          const requestedStatus = params.status || (params.mode === 'results' ? 'finished' : params.mode);
+          const requestedStatus = params.status === 'results' || params.mode === 'results' ? 'finished' : (params.status || params.mode);
           const status = ['live','upcoming','finished'].includes(requestedStatus) ? requestedStatus : undefined;
           return sportScore.getFootballFixtures(date, status, params.limit || 100);
         }
