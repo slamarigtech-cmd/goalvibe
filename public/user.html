@@ -87,6 +87,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
       <h3 style="margin:0">Live Sports Feed</h3>
       <button class="btn secondary" onclick="loadMatches()">Refresh</button>
     </div>
+    <div class="stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0">
+      <div class="stat"><small>All events</small><b id="allCount">—</b></div><div class="stat"><small>Live now</small><b id="liveCount">—</b></div><div class="stat"><small>Upcoming</small><b id="upcomingCount">—</b></div><div class="stat"><small>Results</small><b id="resultsCount">—</b></div>
+    </div>
+    <p id="feedUpdated" style="color:var(--muted);font-size:12px"></p>
     <div id="matchesGrid" class="grid">
       <div style="color:var(--muted)">Loading live matches...</div>
     </div>
@@ -172,7 +176,13 @@ async function loadMatches(){
   try {
     const res = await fetch('/sports/live');
     const data = await res.json();
-    const matches = Array.isArray(data) ? data : (Array.isArray(data.response) ? data.response : (data.matches || data.events || []));
+    const matches = Array.isArray(data) ? data : (Array.isArray(data.response) ? data.response : (Array.isArray(data.matches) ? data.matches : (data.events || [])));
+    document.getElementById('allCount').textContent = data.count ?? matches.length;
+    const counts = data.counts || {};
+    document.getElementById('liveCount').textContent = counts.live ?? matches.filter(m => m.isLive).length;
+    document.getElementById('upcomingCount').textContent = counts.upcoming ?? matches.filter(m => m.isUpcoming).length;
+    document.getElementById('resultsCount').textContent = counts.results ?? matches.filter(m => m.isFinished).length;
+    document.getElementById('feedUpdated').textContent = 'Updated ' + new Date(data.updatedAt || Date.now()).toLocaleTimeString() + ' · Source: ' + ((data.sources || []).join(', ') || data.selectedProvider || 'GoalVibe backend');
     if (!matches.length) {
       grid.innerHTML = '<div style="color:var(--muted)">No live matches are currently returned by the selected provider. Refresh or check upcoming events in Sports Centre.</div>';
       return;
