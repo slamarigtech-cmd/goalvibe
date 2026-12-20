@@ -27,3 +27,10 @@ test('SportScore synthetic GoalVibe fixture IDs resolve to stable provider IDs o
   assert.deepEqual(findSportScoreMatchReference(fixtures,'other-match'),{id:null,slug:'other-match'});
   assert.equal(findSportScoreMatchReference(fixtures,99999),null);
 });
+
+test('SportScore match detail advertises statistics, lineups and events',()=>{
+  for(const resource of ['events','lineups','statistics']) {
+    assert.ok(CAPABILITIES.sportscore.resources.includes(resource),resource);
+    assert.ok(CAPABILITIES.sportscore.resourcesBySport.football.includes(resource),resource);
+  }
+});
