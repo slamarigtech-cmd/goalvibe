@@ -12,6 +12,7 @@ class StatsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
     final statsAsync = ref.watch(fixtureStatisticsProvider(fixture.id));
 
     return statsAsync.when(
@@ -19,14 +20,14 @@ class StatsTab extends ConsumerWidget {
         if (stats.isEmpty) {
           return const Center(child: Text('No statistics available'));
         }
-        return _buildStatsList(stats);
+        return _buildStatsList(stats, colors);
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, stack) => Center(child: Text('Error: $err')),
     );
   }
 
-  Widget _buildStatsList(List<Statistic> stats) {
+  Widget _buildStatsList(List<Statistic> stats, ColorScheme colors) {
     // Group stats by type
     // API returns list where each item is {team, type, value}. 
     // We need to pair them by type to show comparison.
@@ -51,9 +52,9 @@ class StatsTab extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: AppColors.cardBackground,
+            color: colors.surfaceContainer,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(color: colors.outlineVariant),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -61,7 +62,7 @@ class StatsTab extends ConsumerWidget {
               Expanded(
                 child: Text(
                   fixture.homeTeam.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colors.primary),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -69,14 +70,14 @@ class StatsTab extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   fixture.statusShort == 'NS' ? 'PRE-MATCH STATS' : 'MATCH STATS',
-                  style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(color: colors.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.bold),
                 ),
               ),
               Expanded(
                 child: Text(
                   fixture.awayTeam.name,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accent),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: colors.secondary),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -88,7 +89,7 @@ class StatsTab extends ConsumerWidget {
         const SizedBox(height: 16),
         // Stats list
         Card(
-          color: AppColors.cardBackground,
+          color: colors.surfaceContainer,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -150,7 +151,7 @@ class StatsTab extends ConsumerWidget {
               child: Container(
                 height: 8,
                 decoration: const BoxDecoration(
-                  color: AppColors.primary,
+                  color: AppColors.primaryDark,
                   borderRadius: BorderRadius.horizontal(left: Radius.circular(4)),
                 ),
               ),
@@ -161,7 +162,7 @@ class StatsTab extends ConsumerWidget {
               child: Container(
                 height: 8,
                 decoration: const BoxDecoration(
-                  color: AppColors.accent,
+                  color: AppColors.info,
                   borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
                 ),
               ),
@@ -173,17 +174,18 @@ class StatsTab extends ConsumerWidget {
   }
 
   Widget _buildMomentumWidget() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: const Text(
         'Positional tracking and match momentum are not supplied by the available provider.',
-        style: TextStyle(color: Colors.white70, fontSize: 12),
+        style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
       ),
     );
   }
