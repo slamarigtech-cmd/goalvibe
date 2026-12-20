@@ -100,7 +100,8 @@ function normalizeMatch(match) {
 
   return {
     id: providerFixtureId,
-    providerMatchId: slug == null ? null : String(slug),
+    providerMatchId: (match.id ?? match.match_id ?? fixture.id) == null ? null : String(match.id ?? match.match_id ?? fixture.id),
+    providerMatchSlug: (match.slug || match.match_slug) ? String(match.slug || match.match_slug) : null,
     sport: 'Football',
     league: leagueName || 'Football',
     name: `${homeName} vs ${awayName}`,
