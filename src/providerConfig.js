@@ -2,6 +2,7 @@
 
 const sharedCache = require('./sharedCache');
 const CONFIG_KEY = 'goalvibe:providers:config:v4';
+const LEGACY_CONFIG_KEY = 'goalvibe:providers:config:v3';
 const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'youtube', 'worldcup26'];
 const DATA_PROVIDERS = PROVIDERS.filter((id) => !['youtube', 'worldcup26'].includes(id));
 const MAX_SELECTED_PROVIDERS = 3;
@@ -44,7 +45,7 @@ function normalizeConfig(raw) {
 }
 
 function createProviderConfigStore({ load, save, appendAudit, persistent = () => sharedCache.isSharedConfigured() } = {}) {
-  const loadConfig = load || (() => sharedCache.get(CONFIG_KEY));
+  const loadConfig = load || (async () => (await sharedCache.get(CONFIG_KEY)) || (await sharedCache.get(LEGACY_CONFIG_KEY)));
   const saveConfig = save || ((config) => sharedCache.set(CONFIG_KEY, config, 86400 * 365, 86400 * 365));
   let memoryConfig = null;
 
