@@ -38,6 +38,8 @@ test('extracts documented matches envelope and nested team fields', () => {
   assert.equal(event.awayScore, '0');
   assert.equal(event.homeLogo, 'https://img.example/north.png');
   assert.equal(event.homeSlug, 'north-fc');
+  assert.equal(event.providerMatchId, 'match-123');
+  assert.equal(event.providerMatchSlug, null);
   assert.equal(event.awaySlug, 'south-fc');
 });
 
