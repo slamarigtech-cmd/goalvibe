@@ -2118,6 +2118,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
+    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
     // Resolve and request the original provider match before querying unrelated provider IDs.
@@ -2133,6 +2134,7 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
     }
 
     // 1. Try real ESPN boxscore statistics first
+    if (providerState.providers.espn?.enabled) {
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
       if (summary) {
@@ -2144,10 +2146,11 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[stats] ESPN summary stats failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // Fallback: API-Football (flattened if returned)
-    if (!API_FOOTBALL_KEY) {
+    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
       return res.status(503).json({ error: 'provider_unavailable', message: 'Match statistics provider is not configured.' });
     }
     const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: fixtureId } });
@@ -2182,6 +2185,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
+    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     try {
       const detail = await getSportScoreMatchDetail(match);
@@ -2195,6 +2199,7 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
     }
 
     // 1. Try real ESPN rosters first
+    if (providerState.providers.espn?.enabled) {
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
       if (summary) {
@@ -2206,10 +2211,11 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[lineups] ESPN summary lineups failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // Fallback: API-Football
-    if (!API_FOOTBALL_KEY) {
+    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
       return res.status(503).json({ error: 'provider_unavailable', message: 'Lineup provider is not configured.' });
     }
     const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: fixtureId } });
@@ -2234,6 +2240,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
+    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     try {
       const detail = await getSportScoreMatchDetail(match);
@@ -2247,6 +2254,7 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
     }
 
     // 1. Try real ESPN match events/timeline
+    if (providerState.providers.espn?.enabled) {
     try {
       const summary = await espnService.getMatchSummary(providerFixtureId);
       if (summary) {
@@ -2258,10 +2266,11 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
       }
     } catch (e) {
       console.warn(`[events] ESPN summary events failed for ${fixtureId}:`, e.message);
-    }
+    }    }
+
 
     // Fallback: API-Football
-    if (!API_FOOTBALL_KEY) {
+    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
       return res.status(503).json({ error: 'provider_unavailable', message: 'Match events provider is not configured.' });
     }
     const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: fixtureId } });
