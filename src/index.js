@@ -1071,14 +1071,15 @@ async function enrichSportScoreFixtures(fixtures) {
 }
 
 app.get('/fixtures/live', async (req, res) => {
-  const cacheKey = 'goalvibe:live:football:v2';
+  const providerState = await providerConfig.getConfig();
+  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
+  const cacheKey = `goalvibe:live:football:v3:${providerOrderKey}`;
   const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
   if (cached?.response?.length) {
     return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const providerState = await providerConfig.getConfig();
   const candidates = [
     { name: 'sportscore.com', id: 'sportscore', enabled: providerState.providers.sportscore?.enabled !== false, fetch: async () => enrichSportScoreFixtures(
       (await sportScoreService.getFootballMatches(50))
@@ -1175,7 +1176,9 @@ app.get('/fixtures/live', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/date/:date', async (req, res) => {
   const { date } = req.params;
-  const cacheKey = `fixtures_${date}`;
+  const providerState = await providerConfig.getConfig();
+  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
+  const cacheKey = `fixtures_${date}_${providerOrderKey}`;
   const cached = getCached(cacheKey) || await sharedCache.get(`goalvibe:legacy:${cacheKey}`);
   if (cached?.response?.length || Array.isArray(cached) && cached.length) {
     const response = Array.isArray(cached) ? cached : cached.response;
@@ -1183,7 +1186,6 @@ app.get('/fixtures/date/:date', async (req, res) => {
   }
 
   try {
-    const providerState = await providerConfig.getConfig();
     // 1. Try SportScore (https://sportscore.com) as Main Provider
     try {
       if (!providerState.providers.sportscore?.enabled) throw Object.assign(new Error('SportScore provider is disabled.'), { code: 'PROVIDER_DISABLED' });
@@ -2120,13 +2122,14 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
 
 app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const { fixtureId } = req.params;
-  const cacheKey = `stats_${fixtureId}`;
+  const providerState = await providerConfig.getConfig();
+  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
+  const cacheKey = `stats_${fixtureId}_${providerOrderKey}`;
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached, source: 'cache' });
 
   try {
     const match = await findMatch(fixtureId);
-    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
     // Resolve and request the original provider match before querying unrelated provider IDs.
@@ -2189,13 +2192,14 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   const { fixtureId } = req.params;
-  const cacheKey = `lineups_${fixtureId}`;
+  const providerState = await providerConfig.getConfig();
+  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
+  const cacheKey = `lineups_${fixtureId}_${providerOrderKey}`;
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached, source: 'cache' });
 
   try {
     const match = await findMatch(fixtureId);
-    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     if (providerState.providers.sportscore?.enabled) {
     try {
@@ -2246,13 +2250,14 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const { fixtureId } = req.params;
-  const cacheKey = `events_${fixtureId}`;
+  const providerState = await providerConfig.getConfig();
+  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
+  const cacheKey = `events_${fixtureId}_${providerOrderKey}`;
   const cached = getCached(cacheKey);
   if (cached) return res.json({ response: cached, source: 'cache' });
 
   try {
     const match = await findMatch(fixtureId);
-    const providerState = await providerConfig.getConfig();
     const providerFixtureId = match?.providerIds?.espn || fixtureId;
     if (providerState.providers.sportscore?.enabled) {
     try {
