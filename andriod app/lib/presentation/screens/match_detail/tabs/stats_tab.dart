@@ -3,189 +3,128 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/entities/fixture.dart';
 import '../../../../domain/entities/statistic.dart';
 import '../../../providers/fixture_detail_provider.dart';
-import '../../../../core/constants/app_colors.dart';
 
 class StatsTab extends ConsumerWidget {
   final Fixture fixture;
-
   const StatsTab({super.key, required this.fixture});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
     final statsAsync = ref.watch(fixtureStatisticsProvider(fixture.id));
-
     return statsAsync.when(
-      data: (stats) {
-        if (stats.isEmpty) {
-          return const Center(child: Text('No statistics available'));
-        }
-        return _buildStatsList(stats);
-      },
+      data: (stats) => stats.isEmpty
+          ? Center(child: Text('No statistics available', style: TextStyle(color: scheme.onSurfaceVariant)))
+          : _buildStatsList(context, stats),
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, stack) => Center(child: Text('Error: $err')),
+      error: (err, stack) => Center(child: Text('Unable to load statistics: $err')),
     );
   }
 
-  Widget _buildStatsList(List<Statistic> stats) {
-    // Group stats by type
-    // API returns list where each item is {team, type, value}. 
-    // We need to pair them by type to show comparison.
-    // e.g. "Shots on Goal" -> Home: 5, Away: 3
-    
-    final Map<String, Map<int, dynamic>> groupedStats = {};
-    
-    for (var stat in stats) {
-      if (!groupedStats.containsKey(stat.type)) {
-        groupedStats[stat.type] = {};
-      }
-      groupedStats[stat.type]![stat.team.id] = stat.value;
+  Widget _buildStatsList(BuildContext context, List<Statistic> stats) {
+    final scheme = Theme.of(context).colorScheme;
+    final grouped = <String, Map<int, dynamic>>{};
+    for (final stat in stats) {
+      grouped.putIfAbsent(stat.type, () => <int, dynamic>{})[stat.team.id] = stat.value;
     }
-
-    final statTypes = groupedStats.keys.toList();
+    final types = grouped.keys.toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Teams comparison header
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          margin: const EdgeInsets.only(bottom: 14),
           decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white10),
+            color: scheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  fixture.homeTeam.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  fixture.statusShort == 'NS' ? 'PRE-MATCH STATS' : 'MATCH STATS',
-                  style: const TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  fixture.awayTeam.name,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accent),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
+          child: Row(children: [
+            Expanded(child: Text(fixture.homeTeam.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: scheme.primary))),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(fixture.statusShort == 'NS' ? 'PRE-MATCH' : 'MATCH STATS',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9, fontWeight: FontWeight.w900))),
+            Expanded(child: Text(fixture.awayTeam.name, textAlign: TextAlign.right, maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: scheme.secondary))),
+          ]),
         ),
-        // Match Momentum Widget
-        _buildMomentumWidget(),
-        const SizedBox(height: 16),
-        // Stats list
-        Card(
-          color: AppColors.cardBackground,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: statTypes.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 18),
-              itemBuilder: (context, index) {
-                final type = statTypes[index];
-                final values = groupedStats[type]!;
-                final homeValue = values[fixture.homeTeam.id] ??
-                    (values.values.isNotEmpty ? values.values.first : '-');
-                final awayValue = values[fixture.awayTeam.id] ??
-                    (values.values.length > 1 ? values.values.elementAt(1) : '-');
-
-                return _buildStatRow(type, homeValue, awayValue);
-              },
+        Container(
+          width: double.infinity, padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: scheme.surfaceContainer, borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant)),
+          child: Row(children: [
+            Icon(Icons.insights_rounded, color: scheme.tertiary, size: 18),
+            const SizedBox(width: 9),
+            Expanded(child: Text(
+              'Statistics are supplied by the active match-data provider. Momentum and positional tracking appear only when available.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, height: 1.4))),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        if (types.isNotEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                for (var i = 0; i < types.length; i++) ...[
+                  _StatRow(
+                    title: types[i],
+                    homeValue: grouped[types[i]]![fixture.homeTeam.id] ??
+                        (grouped[types[i]]!.values.isNotEmpty ? grouped[types[i]]!.values.first : '-'),
+                    awayValue: grouped[types[i]]![fixture.awayTeam.id] ??
+                        (grouped[types[i]]!.values.length > 1 ? grouped[types[i]]!.values.elementAt(1) : '-'),
+                  ),
+                  if (i != types.length - 1) const SizedBox(height: 20),
+                ],
+              ]),
             ),
           ),
-        ),
       ],
     );
   }
+}
 
-  Widget _buildStatRow(String title, dynamic homeVal, dynamic awayVal) {
-    double homeNum = 0;
-    double awayNum = 0;
+class _StatRow extends StatelessWidget {
+  final String title;
+  final dynamic homeValue;
+  final dynamic awayValue;
+  const _StatRow({required this.title, required this.homeValue, required this.awayValue});
 
-    if (homeVal is int) homeNum = homeVal.toDouble();
-    if (awayVal is int) awayNum = awayVal.toDouble();
-    if (homeVal is String && homeVal.contains('%')) {
-      homeNum = double.tryParse(homeVal.replaceAll('%', '')) ?? 0;
-    }
-    if (awayVal is String && awayVal.contains('%')) {
-      awayNum = double.tryParse(awayVal.replaceAll('%', '')) ?? 0;
-    }
-
-    double total = homeNum + awayNum;
-    if (total == 0) total = 1;
-
-    double homePercent = (homeNum / total).clamp(0.05, 0.95);
-
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('$homeVal', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w600)),
-            Text('$awayVal', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              flex: (homePercent * 100).toInt(),
-              child: Container(
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.horizontal(left: Radius.circular(4)),
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Expanded(
-              flex: ((1 - homePercent) * 100).toInt(),
-              child: Container(
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.accent,
-                  borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+  double _numeric(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().replaceAll('%', '').replaceAll(',', '.')) ?? 0;
   }
 
-  Widget _buildMomentumWidget() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: const Text(
-        'Positional tracking and match momentum are not supplied by the available provider.',
-        style: TextStyle(color: Colors.white70, fontSize: 12),
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final home = _numeric(homeValue);
+    final away = _numeric(awayValue);
+    final total = home + away;
+    final homeRatio = total <= 0 ? 0.5 : (home / total).clamp(0.05, 0.95);
 
+    return Column(children: [
+      Row(children: [
+        SizedBox(width: 42, child: Text('$homeValue', style: TextStyle(color: scheme.onSurface,
+          fontWeight: FontWeight.w900, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()]))),
+        Expanded(child: Text(title, textAlign: TextAlign.center, style: TextStyle(
+          color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w700))),
+        SizedBox(width: 42, child: Text('$awayValue', textAlign: TextAlign.right, style: TextStyle(
+          color: scheme.onSurface, fontWeight: FontWeight.w900, fontSize: 13,
+          fontFeatures: const [FontFeature.tabularFigures()]))),
+      ]),
+      const SizedBox(height: 9),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Row(children: [
+          Expanded(flex: (homeRatio * 100).round(), child: Container(height: 8, color: scheme.primary)),
+          const SizedBox(width: 2),
+          Expanded(flex: ((1 - homeRatio) * 100).round(), child: Container(height: 8, color: scheme.secondary)),
+        ]),
+      ),
+    ]);
+  }
 }

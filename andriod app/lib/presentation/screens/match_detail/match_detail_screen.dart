@@ -95,9 +95,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
             height: 58,
             padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: const Color(0xFF172747),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AppColors.info.withValues(alpha: 0.25)),
             ),
             child: logo.isNotEmpty
                 ? CachedNetworkImage(
@@ -257,7 +257,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
-        backgroundColor: AppColors.secondary,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         actions: [
           if (widget.fixture.isLive)
             IconButton(
@@ -302,9 +302,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: Colors.grey,
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.primary,
+          unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: const [
@@ -322,7 +322,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> with Sing
       bottomNavigationBar: const BannerAdWidget(),
       floatingActionButton: widget.fixture.isLive
           ? FloatingActionButton.extended(
-              backgroundColor: Colors.redAccent,
+              backgroundColor: AppColors.accent,
               icon: const Icon(Icons.play_circle_fill, color: Colors.white),
               label: const Text(
                 'WATCH LIVE',

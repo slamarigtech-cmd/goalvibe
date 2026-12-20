@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'admob_service.dart';
-import 'purchase_service.dart';
 
 class RewardedAdService {
   RewardedAd? _rewardedAd;
