@@ -45,17 +45,13 @@ test('authentication fails closed without persistent storage or a strong signing
 });
 
 
-test('admin login validates configured credentials and TOTP before issuing OWNER session',async()=>{
- const names=['ADMIN_EMAIL','ADMIN_PASSWORD_HASH','ADMIN_TOTP_SECRET'];
+test('admin login validates configured credentials and a manual code before issuing OWNER session',async()=>{
+ const names=['ADMIN_EMAIL','ADMIN_PASSWORD_HASH','ADMIN_LOGIN_CODE'];
  const previous=Object.fromEntries(names.map(name=>[name,process.env[name]]));
- const secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
- const now=Date.now(),counter=Math.floor(now/30000),key=Buffer.from('12345678901234567890');
- const msg=Buffer.alloc(8);msg.writeBigUInt64BE(BigInt(counter));
- const digest=crypto.createHmac('sha1',key).update(msg).digest(),offset=digest[digest.length-1]&15;
- const otp=String((digest.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+ const code='manual-owner-code-2026';
  process.env.ADMIN_EMAIL='owner@goalvibe.app';
  process.env.ADMIN_PASSWORD_HASH=hashPassword('correct-admin-password');
- process.env.ADMIN_TOTP_SECRET=secret;
+ process.env.ADMIN_LOGIN_CODE=code;
  try{
   const sessions=new Map(),indexes=new Map();
   const auth=createAuthService({
@@ -64,9 +60,9 @@ test('admin login validates configured credentials and TOTP before issuing OWNER
    deleteSession:async id=>{sessions.set(id,{sid:id,revoked:true,expiresAt:new Date(Date.now()+60000).toISOString()});return true;},
    loadSessionIndex:async id=>indexes.get(id)||[],saveSessionIndex:async(id,value)=>{indexes.set(id,value);return true;}
   });
-  await assert.rejects(auth.adminLogin({email:'wrong@goalvibe.app',password:'correct-admin-password',otp}),{code:'INVALID_CREDENTIALS'});
-  await assert.rejects(auth.adminLogin({email:'owner@goalvibe.app',password:'correct-admin-password'}),{code:'MFA_REQUIRED'});
-  const result=await auth.adminLogin({email:' OWNER@GOALVIBE.APP ',password:'correct-admin-password',otp});
+  await assert.rejects(auth.adminLogin({email:'wrong@goalvibe.app',password:'correct-admin-password',code}),{code:'INVALID_CREDENTIALS'});
+  await assert.rejects(auth.adminLogin({email:'owner@goalvibe.app',password:'correct-admin-password',code:'wrong-code'}),{code:'INVALID_ADMIN_CODE'});
+  const result=await auth.adminLogin({email:' OWNER@GOALVIBE.APP ',password:'correct-admin-password',code});
   assert.equal(result.user.role,'OWNER');
   assert.equal(auth.authenticate(result.token).role,'OWNER');
  }finally{
