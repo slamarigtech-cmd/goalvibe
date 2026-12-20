@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { Activity, Check, ChevronDown, CircleAlert, Database, RefreshCw, Save, ShieldCheck, Signal, SlidersHorizontal, X } from "lucide-react";
 
@@ -52,7 +53,7 @@ export default function ProviderAdminPage(){
   </>}
  </main>;
 }
-function Metric({icon,label,value}:{icon:React.ReactNode;label:string;value:string}){return <div className="panel" style={{padding:16,display:"flex",alignItems:"center",gap:12}}><span style={{width:36,height:36,borderRadius:11,display:"grid",placeItems:"center",background:"rgba(68,147,255,.15)",color:"#8cc5ff"}}>{icon}</span><div><div className="muted" style={{fontSize:11}}>{label}</div><strong style={{fontSize:19}}>{value}</strong></div></div>}
-const field:React.CSSProperties={display:"block",width:"100%",marginTop:7,padding:"11px 12px",borderRadius:10,border:"1px solid #345274",background:"#091a32",color:"#f4f8ff",font:"inherit"};
+function Metric({icon,label,value}:{icon:ReactNode;label:string;value:string}){return <div className="panel" style={{padding:16,display:"flex",alignItems:"center",gap:12}}><span style={{width:36,height:36,borderRadius:11,display:"grid",placeItems:"center",background:"rgba(68,147,255,.15)",color:"#8cc5ff"}}>{icon}</span><div><div className="muted" style={{fontSize:11}}>{label}</div><strong style={{fontSize:19}}>{value}</strong></div></div>}
+const field:CSSProperties={display:"block",width:"100%",marginTop:7,padding:"11px 12px",borderRadius:10,border:"1px solid #345274",background:"#091a32",color:"#f4f8ff",font:"inherit"};
 const smallLabel:React.CSSProperties={fontSize:10,fontWeight:800,letterSpacing:1.2,color:"#a7bfdc"};
 const tag:React.CSSProperties={fontSize:10,padding:"4px 7px",borderRadius:20,background:"rgba(91,135,190,.14)",color:"#b7cbe5"};
