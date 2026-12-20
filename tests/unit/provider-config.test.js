@@ -11,38 +11,62 @@ test('default provider mode selects only SportScore', () => {
   assert.deepEqual(Object.keys(config.providers).filter(id => config.providers[id].enabled), ['sportscore']);
 });
 
-test('legacy multi-provider config is normalized to one selected provider', () => {
-  const config = normalizeConfig({ primary:'espn', backups:['sportapi'], providers:{ espn:{enabled:true,role:'primary'}, sportapi:{enabled:true,role:'backup'}, sportscore:{enabled:true} } });
+test('normalizes primary plus ordered backups and caps selection at three', () => {
+  const config = normalizeConfig({ primary:'espn', backups:['sportapi','sportscore','api-football'], providers:{} });
+  assert.equal(config.mode,'multi');
   assert.equal(config.primary,'espn');
-  assert.deepEqual(config.backups,[]);
-  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['espn']);
+  assert.deepEqual(config.backups,['sportapi','sportscore']);
+  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['sportscore','sportapi','espn']);
 });
 
-test('enabling a provider disables every other provider', async () => {
+test('legacy enabled providers are retained up to three in provider catalogue order', () => {
+  const config = normalizeConfig({ providers:{ espn:{enabled:true}, sportapi:{enabled:true}, sportscore:{enabled:true}, 'api-football':{enabled:true} } });
+  assert.equal(config.primary,'sportscore');
+  assert.equal(config.mode,'multi');
+  assert.equal(config.backups.length,2);
+});
+
+test('provider order saves one primary and up to two backups', async () => {
   let stored;
   const store=createProviderConfigStore({load:async()=>null,save:async value=>(stored=value,true),appendAudit:async()=>true,persistent:()=>true});
-  const config=await store.setProvider('espn',{enabled:true});
+  const config=await store.setOrder({primary:'espn',backups:['sportapi','sportscore']});
   assert.equal(config.primary,'espn');
-  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['espn']);
+  assert.deepEqual(config.backups,['sportapi','sportscore']);
+  assert.equal(config.mode,'multi');
+  assert.equal(stored.providers.espn.role,'primary');
+  assert.equal(stored.providers.sportapi.role,'backup');
+  assert.equal(stored.providers.sportscore.role,'backup');
+});
+
+test('provider order rejects more than two backups and duplicate providers', async () => {
+  const store=createProviderConfigStore({load:async()=>null,save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+  await assert.rejects(()=>store.setOrder({primary:'espn',backups:['sportapi','sportscore','api-football']}),{code:'INVALID_BACKUPS'});
+  await assert.rejects(()=>store.setOrder({primary:'espn',backups:['sportapi','sportapi']}),{code:'INVALID_BACKUPS'});
+});
+
+test('enabling a provider adds it as an ordered backup without disabling primary', async () => {
+  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',backups:[],providers:{sportscore:{enabled:true}}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+  const config=await store.setProvider('espn',{enabled:true});
+  assert.equal(config.primary,'sportscore');
+  assert.deepEqual(config.backups,['espn']);
+  assert.equal(config.providers.espn.role,'backup');
+});
+
+test('disabling the primary promotes the next backup', async () => {
+  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',backups:['espn'],providers:{}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+  const config=await store.setProvider('sportscore',{enabled:false});
+  assert.equal(config.primary,'espn');
   assert.deepEqual(config.backups,[]);
 });
 
-test('disabling selected provider leaves no active provider and no fallback', async () => {
-  const store=createProviderConfigStore({load:async()=>null,save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
-  await store.setProvider('sportscore',{enabled:false});
-  const config=await store.getConfig();
-  assert.equal(config.primary,null);
-  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),[]);
+test('selection is limited to three providers', async () => {
+  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',backups:['espn','sportapi'],providers:{}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+  await assert.rejects(()=>store.setProvider('football-data',{enabled:true}),{code:'PROVIDER_SELECTION_LIMIT'});
 });
 
-test('backup ordering is rejected in single-provider mode', async () => {
-  const store=createProviderConfigStore({load:async()=>null,save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
-  await assert.rejects(()=>store.setOrder({primary:'espn',backups:['sportapi']}),{code:'BACKUPS_NOT_SUPPORTED'});
-});
-
-test('disabling a different provider does not disable the selected provider', async () => {
-  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',providers:{sportscore:{enabled:true}}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
+test('disabling an unselected provider leaves routing unchanged', async () => {
+  const store=createProviderConfigStore({load:async()=>({primary:'sportscore',providers:{}}),save:async()=>true,appendAudit:async()=>true,persistent:()=>true});
   const config=await store.setProvider('espn',{enabled:false});
   assert.equal(config.primary,'sportscore');
-  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['sportscore']);
+  assert.deepEqual(config.backups,[]);
 });
