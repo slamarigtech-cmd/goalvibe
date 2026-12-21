@@ -77,3 +77,10 @@ test('WorldCup26 is selectable as a tournament-only data provider', () => {
   assert.deepEqual([config.primary, ...config.backups], ['sportscore','worldcup26']);
   assert.equal(config.providers.worldcup26.enabled, true);
 });
+
+
+test('Free Football API is selectable without credentials as an ordered backup', () => {
+  const config = normalizeConfig({ primary:'sportscore', backups:['free-football-api'], providers:{} });
+  assert.deepEqual([config.primary, ...config.backups], ['sportscore','free-football-api']);
+  assert.equal(config.providers['free-football-api'].enabled, true);
+});
