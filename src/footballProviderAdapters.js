@@ -198,7 +198,7 @@ function normalizeFreeFootballMatch(match, league) {
   const competitors = match.competitors || match.teams || [];
   const home = match.homeTeam || match.home || competitors.find?.(x => /home|local/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[0] || {};
   const away = match.awayTeam || match.away || competitors.find?.(x => /away|visitor/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[1] || {};
-  const status = match.status?.type?.detail || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';
+  const statusValue = match.status?.type?.detail || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';\n  const status = statusValue && typeof statusValue === 'object' ? (statusValue.detail || statusValue.long || statusValue.name || '') : statusValue;
   const date = match.date || match.startDate || match.kickoff || match.start_time || match.match_date || match.fixture?.date || match.event_date;
   const scoreText = String(match.score?.current || match.score?.display || match.result || match.event_final_result || '');
   const scoreParts = scoreText.match(/(\\d+)\\s*[-:]\\s*(\\d+)/);
@@ -276,7 +276,7 @@ function getStatus() {
     highlightly: { configured: Boolean(HIGHLIGHTLY_KEY), role: 'football_backup', baseUrl: HIGHLIGHTLY_BASE_URL, scope: 'football fixtures and match data' },
     allSportsApi: { configured: Boolean(ALLSPORTS_KEY), role: 'football_backup', baseUrl: 'https://apiv2.allsportsapi.com/football/', scope: 'football livescores and fixtures' },
     worldCup26: { configured: Boolean(WORLD_CUP_TOKEN), role: 'tournament_only', scope: 'World Cup 2026 only; requires account JWT' },
-    freeFootballApi: { configured: false, available: false, reason: 'Public site currently advertises a waiting list; no public API credentials or endpoint documentation are available.' },
+    freeFootballApi: { configured: true, available: true, requiresApiKey: false, rateLimited: true, baseUrl: FREE_FOOTBALL_BASE_URL, scope: 'Public database-backed football scoreboards; freshness depends on upstream sync.' },
   };
 }
 module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getFreeFootballFixtures, getFreeFootballLeagues, getFreeFootballMeta, normalizeFreeFootballMatch, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, extractArray };
