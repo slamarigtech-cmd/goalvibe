@@ -78,6 +78,8 @@ function mergeSportsEvents(providerResults) {
   for (const providerEvents of providerResults) {
     for (const event of providerEvents || []) {
       if (!event || typeof event !== 'object') continue;
+      const pair = teamPair(event);
+      if (!pair || !pair[0] || !pair[1]) continue;
       const index = mergedEvents.findIndex(previous => isSameFixture(previous, event));
       if (index < 0) {
         mergedEvents.push({
