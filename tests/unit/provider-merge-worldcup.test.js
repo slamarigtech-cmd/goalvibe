@@ -1,0 +1,43 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mergeSportsEvents, isSameFixture } = require('../../src/providerMerge');
+const { normalizeWorldCupMatch, extractArray } = require('../../src/footballProviderAdapters');
+
+test('deduplicates the same fixture across providers despite reversed team order and small kickoff differences', () => {
+  const primary = { source:'sportscore', homeName:'Argentina', awayName:'France', date:'2026-07-19T18:00:00Z', goals:{home:2,away:1} };
+  const backup = { source:'espn', homeName:'France', awayName:'Argentina', date:'2026-07-19T18:10:00Z', status:'completed' };
+  const result = mergeSportsEvents([[primary],[backup]]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].sources, ['sportscore','espn']);
+  assert.equal(result[0].status, 'completed');
+  assert.deepEqual(result[0].goals, {home:2,away:1});
+});
+
+test('does not deduplicate different match dates or unrelated teams', () => {
+  const a = { homeName:'Argentina', awayName:'France', date:'2026-07-19T18:00:00Z' };
+  const later = { homeName:'Argentina', awayName:'France', date:'2026-07-20T18:00:00Z' };
+  const other = { homeName:'Brazil', awayName:'Germany', date:'2026-07-19T18:00:00Z' };
+  assert.equal(isSameFixture(a,later), false);
+  assert.equal(mergeSportsEvents([[a],[later,other]]).length, 3);
+});
+
+test('WorldCup26 normalizer maps common nested team and score payloads', () => {
+  const match = normalizeWorldCupMatch({
+    match_id: 42,
+    match_date:'2026-06-11T19:00:00Z',
+    home_team:{id:1,name:'Mexico',logo:'https://example.com/mexico.png'},
+    away_team:{id:2,name:'South Africa'},
+    score:{home:1,away:0},
+    status:'First Half'
+  });
+  assert.equal(match.source, 'worldcup26');
+  assert.equal(match.teams.home.name, 'Mexico');
+  assert.equal(match.teams.away.name, 'South Africa');
+  assert.equal(match.goals.home, 1);
+  assert.equal(match.goals.away, 0);
+});
+
+test('WorldCup26 response extraction accepts nested fixtures arrays', () => {
+  assert.equal(extractArray({data:{fixtures:[{id:1}]}}).length, 1);
+});
