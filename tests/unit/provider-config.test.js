@@ -16,7 +16,7 @@ test('normalizes primary plus ordered backups and caps selection at seven', () =
   assert.equal(config.mode,'multi');
   assert.equal(config.primary,'espn');
   assert.deepEqual(config.backups,['sportapi','sportscore','api-football','highlightly','football-data','thesportsdb']);
-  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['sportscore','sportapi','espn']);
+  assert.deepEqual(Object.keys(config.providers).filter(id=>config.providers[id].enabled),['sportscore','sportapi','espn','api-football','highlightly','football-data','thesportsdb']);
 });
 
 test('legacy enabled providers are retained up to seven in provider catalogue order', () => {
