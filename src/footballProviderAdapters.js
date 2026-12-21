@@ -158,7 +158,7 @@ function normalizeWorldCupMatch(m) {
   }, 'worldcup26');
 }
 
-const FREE_FOOTBALL_BASE_URL = (process.env.FREE_FOOTBALL_API_BASE_URL || 'https://worldcup26.ir').replace(/\\/$/, '');
+const FREE_FOOTBALL_BASE_URL = String(process.env.FREE_FOOTBALL_API_BASE_URL || 'https://worldcup26.ir').replace(/\/+$/, '');
 const freeFootball = axios.create({ baseURL: FREE_FOOTBALL_BASE_URL, timeout: 12000, headers: { Accept: 'application/json' } });
 let freeFootballLeaguesCache = { expiresAt: 0, rows: [] };
 let freeFootballMetaCache = { expiresAt: 0, value: null };
@@ -224,7 +224,7 @@ function normalizeFreeFootballMatch(match, league) {
 async function getFreeFootballFixtures(date, options = {}) {
   const requestedDate = String(date || new Date().toISOString().slice(0, 10));
   const compactDate = requestedDate.replace(/-/g, '');
-  if (!/^\\d{8}$/.test(compactDate)) throw Object.assign(new Error('A valid fixture date is required.'), { code: 'INVALID_ARGUMENT' });
+  if (compactDate.length !== 8 || [...compactDate].some(character => character < '0' || character > '9')) throw Object.assign(new Error('A valid fixture date is required.'), { code: 'INVALID_ARGUMENT' });
   const leagues = await getFreeFootballLeagues();
   const selected = options.league
     ? leagues.filter(row => String(row.slug || row.key || row.id || row.name) === String(options.league))
