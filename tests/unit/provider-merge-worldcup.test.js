@@ -41,3 +41,10 @@ test('WorldCup26 normalizer maps common nested team and score payloads', () => {
 test('WorldCup26 response extraction accepts nested fixtures arrays', () => {
   assert.equal(extractArray({data:{fixtures:[{id:1}]}}).length, 1);
 });
+
+test('aligns scores from a reversed provider perspective before filling missing values', () => {
+  const primary = { homeName:'Argentina', awayName:'France', date:'2026-07-19T18:00:00Z', goals:{home:null,away:null} };
+  const backup = { source:'espn', homeName:'France', awayName:'Argentina', date:'2026-07-19T18:10:00Z', goals:{home:0,away:1} };
+  const [merged] = mergeSportsEvents([[primary],[backup]]);
+  assert.deepEqual(merged.goals, {home:1,away:0});
+});
