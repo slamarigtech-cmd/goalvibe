@@ -1,12 +1,16 @@
-/// Centralized White-Label Brand Configuration for the app.
-/// Update these values to rebrand the entire application from one place.
+/// Centralized white-label identity for the Flutter application.
+/// The public-facing product brand is GoalVibe only.
 class AppBrand {
   static const String appName = 'GoalVibe';
   static const String tagline = 'Live Football. Real Vibes.';
   static const String description =
-      'GoalVibe by Slamari Global Tech delivers lightning-fast real-time football scores, verified starting lineups, interactive 2D pitch views, in-depth match statistics, AI match forecasts, and an official TV & video highlights guide.';
+      'GoalVibe delivers live scores, fixtures, match statistics, team information, notifications and match insights.';
   static const String logoAsset = 'assets/images/app_logo.png';
-  static const String supportEmail = 'info@slamari.com.ng';
-  static const String websiteUrl = 'https://goalvibe.onrender.com';
+
+  // Intentionally blank until GoalVibe publishes dedicated support and website
+  // addresses. Do not expose parent-company branding in the mobile app.
+  static const String supportEmail = '';
+  static const String websiteUrl = '';
+
   static const String copyright = '© 2026 GoalVibe. All rights reserved.';
 }
