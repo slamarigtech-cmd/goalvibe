@@ -1285,33 +1285,26 @@ app.get('/fixtures/date/:date', async (req, res) => {
     }
   ];
 
-  const providerOrder = [providerState.primary, ...(providerState.backups || [])].filter(Boolean);
-  candidates.sort((a, b) => {
-    const aIndex = providerOrder.indexOf(a.id);
-    const bIndex = providerOrder.indexOf(b.id);
-    return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex);
-  });
-
   try {
+    const allResults = [];
     for (const provider of candidates) {
       if (provider.enabled === false) continue;
       try {
         const items = await provider.fetch();
         if (Array.isArray(items) && items.length > 0) {
-          for (const f of items) {
-            if (f.fixture?.id) MATCH_LOOKUP.set(Number(f.fixture.id), f);
-          }
-          setCache(cacheKey, items, TTL.FIXTURES);
-          return res.json({ response: items, source: provider.name, count: items.length });
+          allResults.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
         }
       } catch (e) {
         console.warn(`[date] Provider ${provider.name} failed for ${date}:`, e.message);
       }
     }
 
-    const emptyRes = { response: [], count: 0, source: 'empty', message: 'No configured provider returned fixtures for this date.' };
-    setCache(cacheKey, [], TTL.FIXTURES);
-    return res.json(emptyRes);
+    const merged = allResults.length > 0 ? mergeSportsEvents(allResults) : [];
+    for (const f of merged) {
+      if (f.fixture?.id) MATCH_LOOKUP.set(Number(f.fixture.id), f);
+    }
+    setCache(cacheKey, merged, TTL.FIXTURES);
+    return res.json({ response: merged, source: merged.length ? 'multi-provider-merged' : 'empty', count: merged.length });
   } catch (err) {
     console.error('[date] Error:', err.message);
     sendApiFootballFailure(res, err);
