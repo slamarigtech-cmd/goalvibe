@@ -120,10 +120,42 @@ function normalizeAllSports(m) {
 }
 function extractArray(payload) {
   if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.matches)) return payload.matches;
-  if (Array.isArray(payload?.result)) return payload.result;
-  return [];
+  const candidates = [payload?.data, payload?.matches, payload?.result, payload?.response,
+    payload?.fixtures, payload?.events, payload?.data?.matches, payload?.data?.fixtures,
+    payload?.data?.events, payload?.response?.matches, payload?.response?.fixtures];
+  return candidates.find(Array.isArray) || [];
+}
+function normalizeWorldCupMatch(m) {
+  if (!m || typeof m !== 'object') return null;
+  const home = m.homeTeam || m.home || m.team1 || m.localteam || m.home_team || {};
+  const away = m.awayTeam || m.away || m.team2 || m.visitorteam || m.away_team || {};
+  const score = m.score || m.scores || m.result || {};
+  const date = m.date || m.startDate || m.kickoff || m.start_time || m.match_date ||
+    m.fixture?.date || m.time?.utc || m.scheduled;
+  const homeName = home.name || home.displayName || m.homeTeamName || m.home_team_name ||
+    m.event_home_team || m.localteam_name || m.team1_name;
+  const awayName = away.name || away.displayName || m.awayTeamName || m.away_team_name ||
+    m.event_away_team || m.visitorteam_name || m.team2_name;
+  const current = String(score.current || score.fulltime || m.currentScore ||
+    m.score_string || m.event_final_result || m.event_ft_result || '');
+  const parts = current.match(/(\d+)\s*[-:]\s*(\d+)/);
+  return toFixture({
+    id: m.id || m.matchId || m.match_id || m.fixture?.id || m.event_key,
+    date,
+    status: m.status?.long || m.status?.name || m.status || m.state?.description || m.match_status,
+    elapsed: m.elapsed || m.minute || m.status?.elapsed,
+    homeName, awayName,
+    homeId: home.id || home.team_id || m.home_team_id,
+    awayId: away.id || away.team_id || m.away_team_id,
+    homeLogo: home.logo || home.image || m.home_logo || m.home_team_logo,
+    awayLogo: away.logo || away.image || m.away_logo || m.away_team_logo,
+    homeScore: score.home ?? score.homeScore ?? m.homeScore ?? m.home_score ?? parts?.[1],
+    awayScore: score.away ?? score.awayScore ?? m.awayScore ?? m.away_score ?? parts?.[2],
+    leagueId: m.league?.id || m.competition?.id || m.league_id,
+    league: m.league?.name || m.competition?.name || m.league_name || 'FIFA World Cup',
+    country: m.country || 'International',
+    round: m.round || m.stage || m.group || '',
+  }, 'worldcup26');
 }
 async function getHighlightlyFixtures(date) {
   if (!HIGHLIGHTLY_KEY) return [];
@@ -140,7 +172,7 @@ async function getWorldCup26Fixtures() {
   if (!WORLD_CUP_TOKEN) return [];
   // This source is tournament-specific, not a worldwide league feed.
   const response = await worldCup.get('/get/matches');
-  return extractArray(response.data).map((m) => normalizeHighlightly(m)).filter(Boolean);
+  return extractArray(response.data).map(normalizeWorldCupMatch).filter(Boolean);
 }
 function getStatus() {
   return {
@@ -150,4 +182,4 @@ function getStatus() {
     freeFootballApi: { configured: false, available: false, reason: 'Public site currently advertises a waiting list; no public API credentials or endpoint documentation are available.' },
   };
 }
-module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getStatus, normalizeHighlightly, normalizeAllSports };
+module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, extractArray };
