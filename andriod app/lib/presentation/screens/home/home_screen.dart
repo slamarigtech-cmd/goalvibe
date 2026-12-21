@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -205,110 +206,103 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Widget _buildWelcomeHeader(int liveCount, int followedCount) {
     final today = DateFormat('EEEE, d MMMM').format(DateTime.now());
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = Colors.white.withValues(alpha: 0.72);
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(18, 17, 18, 17),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: theme.brightness == Brightness.dark
-              ? const [Color(0xFF1B2415), Color(0xFF10150D)]
-              : const [Color(0xFFFFFFFF), Color(0xFFEAF2E1)],
+          colors: [Color(0xFF102B68), Color(0xFF174DA8), Color(0xFF087F91)],
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.24)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1260B8).withValues(alpha: isDark ? 0.24 : 0.16),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(Icons.sports_soccer_rounded, color: colors.primary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'LIVE SCORES',
-                  style: TextStyle(
-                    color: colors.onSurface,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  today,
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: const Icon(Icons.sports_soccer_rounded, color: Colors.white, size: 23),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('THE BEAUTIFUL GAME',
+                      style: TextStyle(color: Colors.white, fontSize: 10,
+                        fontWeight: FontWeight.w900, letterSpacing: 1.35)),
+                    const SizedBox(height: 3),
+                    Text(today, style: TextStyle(color: muted, fontSize: 12,
+                      fontWeight: FontWeight.w500)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 7, height: 7,
+                    decoration: const BoxDecoration(color: Color(0xFFFF647C), shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  const Text('MATCH CENTRE', style: TextStyle(color: Colors.white,
+                    fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+                ]),
+              ),
+            ],
           ),
-          _buildHeroStat(
-            Icons.circle,
-            liveCount.toString(),
-            'LIVE',
-            colors.error,
-          ),
-          const SizedBox(width: 14),
-          _buildHeroStat(
-            Icons.favorite_rounded,
-            followedCount.toString(),
-            'TEAMS',
-            colors.primary,
+          const SizedBox(height: 19),
+          Row(
+            children: [
+              Expanded(child: _buildHeroStat(Icons.bolt_rounded, liveCount.toString(), 'LIVE NOW', Colors.white)),
+              Container(width: 1, height: 30, color: Colors.white.withValues(alpha: 0.2)),
+              const SizedBox(width: 17),
+              Expanded(child: _buildHeroStat(Icons.favorite_rounded, followedCount.toString(), 'FOLLOWING', Colors.white)),
+              const Spacer(),
+              const Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 20),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHeroStat(
-    IconData icon,
-    String value,
-    String label,
-    Color color,
-  ) {
+  Widget _buildHeroStat(IconData icon, String value, String label, Color color) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: color, size: 10),
-        const SizedBox(width: 5),
+        Icon(icon, color: color.withValues(alpha: 0.9), size: 18),
+        const SizedBox(width: 8),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 8,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.7,
-              ),
-            ),
+            Text(value, style: const TextStyle(color: Colors.white, fontSize: 20,
+              fontWeight: FontWeight.w900, height: 1, fontFeatures: [FontFeature.tabularFigures()])),
+            const SizedBox(height: 4),
+            Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.75)),
           ],
         ),
       ],
