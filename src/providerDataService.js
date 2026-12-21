@@ -51,7 +51,15 @@ function findSportScoreMatchReference(fixtures, requestedId) {
 async function getSportScoreMatchByFixtureId(sport, requestedId, date, bySlug = false) {
   const requested = String(requestedId || '').trim();
   if (!requested) throw Object.assign(new Error('A match id or slug is required.'), { code:'INVALID_ARGUMENT' });
-  if (sport !== 'football' || !/^\d+$/.test(requested)) return sportScore.getMatch(sport, requested, bySlug);
+  if (sport !== 'football' || !/^\d+$/.test(requested)) {
+    try {
+      return await sportScore.getMatch(sport, requested, bySlug);
+    } catch (error) {
+      // Some SportScore match feeds resolve the same identifier as a slug.
+      if (error.code !== 'PROVIDER_RESOURCE_NOT_FOUND' || bySlug) throw error;
+      return sportScore.getMatch(sport, requested, true);
+    }
+  }
   const baseDate = date || new Date().toISOString().slice(0,10);
   const candidates = [baseDate];
   for (const offset of [-1, 1]) {
@@ -126,7 +134,7 @@ async function getData(provider,sport,resource,params={}) {
         return { response:sportScoreDetailResource(detail, ['statistics','stats','team_statistics','teamStats']) };
       }
       case 'team': return sportScore.getTeam(sp,slug,params.limit);
-      case 'standings': return sportScore.getStandings(sp,slug);
+      case 'standings': return sportScore.getStandings(sp,slug || params.id || params.leagueId);
       case 'topscorers': return sportScore.getTopScorers(sp,slug,params.stat,params.limit);
       case 'player': return sportScore.getPlayer(sp,slug);
       case 'leaders': return sportScore.getLeaders(sp,slug,params.limit);
