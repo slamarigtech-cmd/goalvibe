@@ -48,3 +48,23 @@ test('aligns scores from a reversed provider perspective before filling missing 
   const [merged] = mergeSportsEvents([[primary],[backup]]);
   assert.deepEqual(merged.goals, {home:1,away:0});
 });
+
+test('Free Football API normalizer maps scoreboard competitors into GoalVibe fixtures', () => {
+  const { normalizeFreeFootballMatch } = require('../../src/footballProviderAdapters');
+  const fixture = normalizeFreeFootballMatch({
+    id:'free-123',
+    date:'2026-12-21T16:00:00Z',
+    status:{long:'Second Half'},
+    competitors:[
+      {homeAway:'home',id:11,name:'Team Alpha',score:'2'},
+      {homeAway:'away',id:22,name:'Team Beta',score:'1'}
+    ],
+    competition:{id:7,name:'Premier League'}
+  }, {id:7,name:'Premier League'});
+  assert.equal(fixture.source,'free-football-api');
+  assert.equal(fixture.teams.home.name,'Team Alpha');
+  assert.equal(fixture.teams.away.name,'Team Beta');
+  assert.equal(fixture.goals.home,2);
+  assert.equal(fixture.goals.away,1);
+  assert.equal(fixture.isLive,true);
+});
