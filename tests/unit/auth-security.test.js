@@ -30,10 +30,34 @@ test('registration issues a short-lived revocable persistent session',async()=>{
  const result=await auth.register({email:'test@example.com',password:'long-enough-password'});
  const payload=auth.authenticate(result.token);
  assert.equal(payload.role,'USER');
+ assert.equal(typeof result.refreshToken,'string');
  assert.equal(await auth.isSessionActive(payload.sid),true);
+ const refreshed=await auth.refreshAccessToken(result.refreshToken);
+ assert.equal(auth.authenticate(refreshed.token).sid,payload.sid);
+ await assert.rejects(auth.refreshAccessToken(result.refreshToken),{code:'INVALID_REFRESH_TOKEN'});
+ assert.equal(typeof refreshed.refreshToken,'string');
  assert.equal((await auth.listSessions(payload.sub)).length,1);
  assert.equal(await auth.revokeSession(payload.sid),true);
  assert.equal(await auth.isSessionActive(payload.sid),false);
+});
+
+test('verified external users receive refreshable sessions without a local password account',async()=>{
+ const sessions=new Map(),indexes=new Map();
+ const auth=createAuthService({
+  secret:'e'.repeat(48),persistent:()=>true,
+  loadUsers:async()=>({}),
+  loadSession:async id=>sessions.get(id)||null,
+  saveSession:async(id,value)=>{sessions.set(id,value);return true;},
+  deleteSession:async id=>{sessions.set(id,{sid:id,revoked:true,expiresAt:new Date(Date.now()+60000).toISOString()});return true;},
+  loadSessionIndex:async id=>indexes.get(id)||[],
+  saveSessionIndex:async(id,value)=>{indexes.set(id,value);return true;}
+ });
+ const issued=await auth.createExternalSession({id:'firebase-user-1',email:'firebase@example.com'});
+ const payload=auth.authenticate(issued.token);
+ assert.equal(payload.sub,'firebase-user-1');
+ assert.equal(await auth.isSessionActive(payload.sid),true);
+ const renewed=await auth.refreshAccessToken(issued.refreshToken);
+ assert.equal(auth.authenticate(renewed.token).sid,payload.sid);
 });
 
 test('authentication fails closed without persistent storage or a strong signing secret',async()=>{
