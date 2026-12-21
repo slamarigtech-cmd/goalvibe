@@ -58,7 +58,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   assertSigningSecret();
   const externalId=String(id||'').trim(),normalizedEmail=normalizeEmail(email);
   if(!externalId||externalId.length>256)fail('INVALID_EXTERNAL_ID','A valid external user ID is required.');
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail))fail('INVALID_EMAIL','A valid email is required.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))fail('INVALID_EMAIL','A valid email is required.');
   return issueSession({id:externalId,email:normalizedEmail,external:true},String(role||'USER').toUpperCase());
  }
  async function adminLogin({email,password,code}={}){
