@@ -82,7 +82,7 @@ function mergeSportsEvents(providerResults) {
       if (index < 0) {
         mergedEvents.push({
           ...event,
-          sources: [...new Set([...(alignedEvent.sources || []), alignedEvent.source].filter(Boolean))],
+          sources: [...new Set([...(event.sources || []), event.source].filter(Boolean))],
           fieldSources: Object.fromEntries(Object.keys(event).filter(field => !isMissing(event[field])).map(field => [field, event.source || 'unknown'])),
         });
         continue;
