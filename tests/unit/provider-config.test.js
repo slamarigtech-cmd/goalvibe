@@ -70,3 +70,10 @@ test('disabling an unselected provider leaves routing unchanged', async () => {
   assert.equal(config.primary,'sportscore');
   assert.deepEqual(config.backups,[]);
 });
+
+
+test('WorldCup26 is selectable as a tournament-only data provider', () => {
+  const config = normalizeConfig({ primary:'sportscore', backups:['worldcup26'], providers:{} });
+  assert.deepEqual([config.primary, ...config.backups], ['sportscore','worldcup26']);
+  assert.equal(config.providers.worldcup26.enabled, true);
+});
