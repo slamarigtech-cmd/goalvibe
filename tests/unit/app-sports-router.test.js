@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SPORT_CATALOG, getSport } = require('../../src/modules/sports/catalog');
+const { extractMatchRows, hasUsableData } = require('../../src/appSportsRouter');
 
 test('GoalVibe sport IDs are stable and unique', () => {
   assert.deepEqual(SPORT_CATALOG.map(item => item.id), [1,2,3,4,5,6,7,8,9]);
@@ -23,4 +24,32 @@ test('sport catalog does not include fabricated fixture or score payloads', () =
     assert.equal(Object.hasOwn(sport, 'scores'), false);
     assert.equal(Object.hasOwn(sport, 'events'), false);
   }
+});
+
+test('match extraction recognizes all supported provider response envelopes', () => {
+  const fixture = { id: 1, teams: { home: { name: 'A' }, away: { name: 'B' } } };
+  for (const payload of [
+    { response: [fixture] },
+    { matches: [fixture] },
+    { events: [fixture] },
+    { fixtures: [fixture] },
+    { data: { matches: [fixture] } },
+    { result: { response: [fixture] } },
+  ]) {
+    assert.deepEqual(extractMatchRows(payload), [fixture]);
+  }
+});
+
+test('empty provider match envelopes are treated as unusable so fallback can continue', () => {
+  for (const payload of [
+    { response: [] },
+    { matches: [] },
+    { events: null },
+    { data: { fixtures: [] } },
+    { matches: null, count: 0 },
+  ]) {
+    assert.deepEqual(extractMatchRows(payload), []);
+  }
+  assert.equal(hasUsableData({ matches: [] }), false);
+  assert.equal(hasUsableData({ events: null }), true);
 });

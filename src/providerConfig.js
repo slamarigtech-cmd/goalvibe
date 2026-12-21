@@ -5,7 +5,7 @@ const CONFIG_KEY = 'goalvibe:providers:config:v4';
 const LEGACY_CONFIG_KEY = 'goalvibe:providers:config:v3';
 const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'free-football-api', 'youtube', 'worldcup26'];
 const DATA_PROVIDERS = PROVIDERS.filter((id) => id !== 'youtube');
-const MAX_SELECTED_PROVIDERS = 3;
+const MAX_SELECTED_PROVIDERS = 7;
 
 function defaultConfig() {
   return {
@@ -78,7 +78,7 @@ function createProviderConfigStore({ load, save, appendAudit, persistent = () =>
     const enable = patch.enabled === undefined ? true : patch.enabled === true;
     if (enable) {
       if (!selected.includes(providerId)) {
-        if (selected.length >= MAX_SELECTED_PROVIDERS) throw Object.assign(new Error('Select no more than three providers (one primary and up to two backups).'), { code:'PROVIDER_SELECTION_LIMIT' });
+        if (selected.length >= MAX_SELECTED_PROVIDERS) throw Object.assign(new Error('Select no more than seven providers (one primary and up to six backups).'), { code:'PROVIDER_SELECTION_LIMIT' });
         selected.push(providerId);
       }
     } else {
@@ -91,7 +91,7 @@ function createProviderConfigStore({ load, save, appendAudit, persistent = () =>
   async function setOrder({ primary, backups = [] }) {
     if (!DATA_PROVIDERS.includes(primary)) throw Object.assign(new Error('Unknown primary provider.'), { code:'UNKNOWN_PROVIDER' });
     if (!Array.isArray(backups) || backups.length > MAX_SELECTED_PROVIDERS - 1) {
-      throw Object.assign(new Error('Choose one primary provider and no more than two backups.'), { code:'INVALID_BACKUPS' });
+      throw Object.assign(new Error('Choose one primary provider and no more than six backups.'), { code:'INVALID_BACKUPS' });
     }
     if (backups.some((id) => !DATA_PROVIDERS.includes(id)) || new Set([primary, ...backups]).size !== backups.length + 1) {
       throw Object.assign(new Error('Backup providers must be valid and unique.'), { code:'INVALID_BACKUPS' });

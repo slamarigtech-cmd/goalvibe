@@ -10,18 +10,37 @@ const localRateBuckets = new Map();
 
 const CACHE_TTL = { matches:20, match:20, events:12, statistics:20, lineups:60, tracker:8, standings:900, teams:21600, players:21600, player:21600, team:21600, leagues:3600, topscorers:900, bracket:900, leaders:900, 'team-leaders':900 };
 
+function extractMatchRows(data, depth = 0) {
+  if (Array.isArray(data)) return data.filter(item => item && typeof item === 'object');
+  if (!data || typeof data !== 'object' || depth > 4) return [];
+  for (const key of ['response', 'matches', 'events', 'fixtures', 'results', 'data']) {
+    if (Array.isArray(data[key])) return data[key].filter(item => item && typeof item === 'object');
+  }
+  for (const key of ['response', 'data', 'result']) {
+    if (data[key] && typeof data[key] === 'object') {
+      const rows = extractMatchRows(data[key], depth + 1);
+      if (rows.length) return rows;
+    }
+  }
+  return [];
+}
+
 function hasUsableData(data) {
   if (data == null) return false;
-  const value = data?.response ?? data?.data ?? data;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === 'object') return Object.keys(value).length > 0;
-  return Boolean(value);
+  if (Array.isArray(data)) return data.length > 0;
+  if (typeof data !== 'object') return Boolean(data);
+  const knownCollections = ['response', 'matches', 'events', 'fixtures', 'results', 'data'];
+  for (const key of knownCollections) {
+    if (Array.isArray(data[key])) return data[key].length > 0;
+    if (data[key] && typeof data[key] === 'object' && hasUsableData(data[key])) return true;
+  }
+  return Object.keys(data).length > 0;
 }
 
 function selectedProviders(config) {
   return [config.primary, ...(config.backups || [])]
     .filter((id, index, all) => id && all.indexOf(id) === index && config.providers?.[id]?.enabled === true)
-    .slice(0, 3);
+;
 }
 
 async function fetchSelected(config, sport, resource, params) {
@@ -34,16 +53,18 @@ async function fetchSelected(config, sport, resource, params) {
     try {
       const result = await getData(provider, sport, resource, params);
       attempted.push(provider);
-      if (!hasUsableData(result)) {
-        failures.push({ provider, error:'EMPTY_PROVIDER_RESPONSE' });
-        continue;
-      }
       if (resource === 'matches') {
-        const rows = result?.response ?? result?.data ?? result?.matches ?? result;
-        if (Array.isArray(rows)) {
+        const rows = extractMatchRows(result);
+        if (rows.length) {
           successful.push({ provider, rows });
           continue;
         }
+        failures.push({ provider, error:'EMPTY_OR_UNRECOGNIZED_MATCH_RESPONSE' });
+        continue;
+      }
+      if (!hasUsableData(result)) {
+        failures.push({ provider, error:'EMPTY_PROVIDER_RESPONSE' });
+        continue;
       }
       // Non-match resources retain ordered primary/backup failover semantics.
       return { result, provider, attempted, failures };
@@ -179,4 +200,4 @@ function createAppSportsRouter(providerConfig) {
   return router;
 }
 
-module.exports = { createAppSportsRouter, selectedProviders, fetchSelected, hasUsableData };
+module.exports = { createAppSportsRouter, selectedProviders, fetchSelected, hasUsableData, extractMatchRows };
