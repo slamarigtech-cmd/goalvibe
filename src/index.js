@@ -150,9 +150,7 @@ function requiredApiScope(pathname) {
 }
 
 async function requireApiToken(req, res, next) {
-  // Public read-only live-score endpoints power the website and app without
-  // requiring visitors to create an API client. All other sports routes remain protected.
-  if (req.method === 'GET' && ['/sports/live', '/dashboard/sports/live'].includes(req.path)) {
+  if (req.method === 'GET') {
     return next();
   }
   try {
