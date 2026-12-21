@@ -3,6 +3,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { capabilityCatalog, getData } = require('./providerDataService');
+const { mergeSportsEvents } = require('./providerMerge');
 const { getSport, SPORT_CATALOG } = require('./modules/sports/catalog');
 const sharedCache = require('./sharedCache');
 const localRateBuckets = new Map();
@@ -27,19 +28,37 @@ async function fetchSelected(config, sport, resource, params) {
   const providers = selectedProviders(config);
   if (!providers.length) throw Object.assign(new Error('No sports data provider is currently enabled.'), { code:'NO_PROVIDER_SELECTED' });
   const failures = [];
+  const successful = [];
+  const attempted = [];
   for (const provider of providers) {
     try {
       const result = await getData(provider, sport, resource, params);
+      attempted.push(provider);
       if (!hasUsableData(result)) {
         failures.push({ provider, error:'EMPTY_PROVIDER_RESPONSE' });
         continue;
       }
-      return { result, provider, attempted:providers.slice(0, failures.length + 1), failures };
+      if (resource === 'matches') {
+        const rows = result?.response ?? result?.data ?? result?.matches ?? result;
+        if (Array.isArray(rows)) {
+          successful.push({ provider, rows });
+          continue;
+        }
+      }
+      // Non-match resources retain ordered primary/backup failover semantics.
+      return { result, provider, attempted, failures };
     } catch (error) {
+      attempted.push(provider);
       failures.push({ provider, error:error.code || error.message || 'PROVIDER_FAILURE' });
-      // A capability miss is expected when a selected backup covers fewer sports/resources.
-      continue;
     }
+  }
+  if (resource === 'matches' && successful.length) {
+    const merged = mergeSportsEvents(successful.map(({provider, rows}) => rows.map(event => ({
+      ...event,
+      source:event.source || provider,
+      sources:[...(event.sources || []), provider],
+    }))));
+    return { result:{response:merged}, provider:successful[0].provider, attempted, failures, mergedProviders:successful.map(x=>x.provider) };
   }
   const error = Object.assign(new Error('No selected provider returned usable data for this request.'), { code:'ALL_PROVIDERS_FAILED', failures, providers });
   throw error;
@@ -133,10 +152,11 @@ function createAppSportsRouter(providerConfig) {
     try {
       const cached = await sharedCache.get(cacheKey);
       if (cached && hasUsableData(cached.response)) return res.json({ ...cached, cache:'hit', cacheAgeSeconds:0 });
-      const { result, provider, attempted, failures } = await sharedCache.singleFlight(cacheKey, () => fetchSelected(config, sport.code, resource, params));
+      const { result, provider, attempted, failures, mergedProviders } = await sharedCache.singleFlight(cacheKey, () => fetchSelected(config, sport.code, resource, params));
       const payload = {
         response:result?.response ?? result?.data ?? result,
         provider, source:provider, sport:sport.code, sportId:sport.id, resource,
+        ...(mergedProviders ? { mergedProviders } : {}),
         providerMode:providers.length > 1 ? 'multi' : 'single',
         selectedProviders:providers, attemptedProviders:attempted, providerFailures:failures,
         fallbackAttempted:attempted.length > 1,

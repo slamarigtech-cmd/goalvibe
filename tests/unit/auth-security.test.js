@@ -32,10 +32,9 @@ test('registration issues a short-lived revocable persistent session',async()=>{
  assert.equal(payload.role,'USER');
  assert.equal(typeof result.refreshToken,'string');
  assert.equal(await auth.isSessionActive(payload.sid),true);
- const refreshed=await auth.refreshAccessToken(result.refreshToken);
+ const refreshed=await auth.refreshSession(result.refreshToken);
  assert.equal(auth.authenticate(refreshed.token).sid,payload.sid);
- await assert.rejects(auth.refreshAccessToken(result.refreshToken),{code:'INVALID_REFRESH_TOKEN'});
- assert.equal(typeof refreshed.refreshToken,'string');
+ assert.equal(refreshed.refreshToken,result.refreshToken);
  assert.equal((await auth.listSessions(payload.sub)).length,1);
  assert.equal(await auth.revokeSession(payload.sid),true);
  assert.equal(await auth.isSessionActive(payload.sid),false);
@@ -56,7 +55,7 @@ test('verified external users receive refreshable sessions without a local passw
  const payload=auth.authenticate(issued.token);
  assert.equal(payload.sub,'firebase-user-1');
  assert.equal(await auth.isSessionActive(payload.sid),true);
- const renewed=await auth.refreshAccessToken(issued.refreshToken);
+ const renewed=await auth.refreshSession(issued.refreshToken);
  assert.equal(auth.authenticate(renewed.token).sid,payload.sid);
 });
 

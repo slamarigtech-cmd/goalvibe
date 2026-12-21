@@ -3,8 +3,8 @@
 const sharedCache = require('./sharedCache');
 const CONFIG_KEY = 'goalvibe:providers:config:v4';
 const LEGACY_CONFIG_KEY = 'goalvibe:providers:config:v3';
-const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'youtube', 'worldcup26'];
-const DATA_PROVIDERS = PROVIDERS.filter((id) => !['youtube', 'worldcup26'].includes(id));
+const PROVIDERS = ['sportscore', 'sportapi', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data', 'thesportsdb', 'free-football-api', 'youtube', 'worldcup26'];
+const DATA_PROVIDERS = PROVIDERS.filter((id) => id !== 'youtube');
 const MAX_SELECTED_PROVIDERS = 3;
 
 function defaultConfig() {
