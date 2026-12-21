@@ -14,7 +14,11 @@ class ApiConstants {
       throw ArgumentError.value(sportId, 'sportId', 'Unknown GoalVibe sport ID.');
     }
     final safeResource = resource.trim().toLowerCase();
-    if (!RegExp(r'^[a-z][a-z0-9-]*
+    if (!RegExp(r'^[a-z][a-z0-9-]*$').hasMatch(safeResource)) {
+      throw ArgumentError.value(resource, 'resource', 'Invalid sports resource.');
+    }
+    return '/$sportId/$safeResource';
+  }
 
   // ─── YouTube (still called directly, no quota concern) ───────────────────
   static const String youtubeBaseUrl = 'https://www.googleapis.com/youtube/v3';
