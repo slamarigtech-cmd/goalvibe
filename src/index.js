@@ -304,6 +304,17 @@ app.post('/auth/login', authRateLimit(10), async (req, res) => {
   }
 });
 
+app.post('/auth/refresh', authRateLimit(30), async (req, res) => {
+  try {
+    const result = await authService.refreshAccessToken(req.body?.refreshToken);
+    res.set('Cache-Control', 'no-store');
+    res.json(result);
+  } catch (error) {
+    const status = error.code === 'SESSION_STORAGE_FAILED' ? 503 : 401;
+    res.status(status).json({ error: error.code || 'refresh_failed', message: error.message });
+  }
+});
+
 app.get(['/auth/admin/login', '/admin', '/admin/login', '/public/admin', '/public/admin.html'], (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
 });
