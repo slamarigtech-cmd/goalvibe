@@ -2,7 +2,8 @@
 
 const express = require('express');
 const crypto = require('crypto');
-const { capabilityCatalog, getData } = require('./providerDataService');\nconst { mergeSportsEvents } = require('./providerMerge');
+const { capabilityCatalog, getData } = require('./providerDataService');
+const { mergeSportsEvents } = require('./providerMerge');
 const { getSport, SPORT_CATALOG } = require('./modules/sports/catalog');
 const sharedCache = require('./sharedCache');
 const localRateBuckets = new Map();
