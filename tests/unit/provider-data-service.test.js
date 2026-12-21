@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {CAPABILITIES,capabilityCatalog,findSportScoreMatchReference}=require('../../src/providerDataService');
 
 test('provider capability registry lists every configured provider',()=>{
-  for(const id of ['sportscore','sportapi','espn','api-football','highlightly','allsportsapi','football-data','thesportsdb']) assert.ok(CAPABILITIES[id],id);
+  for(const id of ['sportscore','sportapi','espn','api-football','highlightly','allsportsapi','football-data','thesportsdb','free-football-api']) assert.ok(CAPABILITIES[id],id);
 });
 
 test('SportScore advertises its four supported sports and widget data',()=>{
@@ -33,4 +33,15 @@ test('SportScore match detail advertises statistics, lineups and events',()=>{
     assert.ok(CAPABILITIES.sportscore.resources.includes(resource),resource);
     assert.ok(CAPABILITIES.sportscore.resourcesBySport.football.includes(resource),resource);
   }
+});
+
+
+test('Free Football API advertises public football fixtures and leagues without credentials',()=>{
+  const capability=CAPABILITIES['free-football-api'];
+  assert.deepEqual(capability.sports,['football']);
+  assert.ok(capability.resources.includes('matches'));
+  assert.ok(capability.resources.includes('leagues'));
+  assert.equal(capability.credentialRequired,false);
+  assert.equal(capability.publicApi,true);
+  assert.equal(capabilityCatalog().find(row=>row.id==='free-football-api').configured,true);
 });

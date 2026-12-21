@@ -34,9 +34,9 @@ function parseScore(value) {
 }
 function statusFlags(raw) {
   const s = String(raw || '').toLowerCase();
-  const finished = /finished|full time|after extra|after penalties|awarded/.test(s);
+  const finished = /finished|final|completed|complete|full[ -]?time|after extra|after penalties|awarded|\\bft\\b/.test(s);
   const live = !finished &&
-    /first half|second half|half time|in progress|live|extra time|penalt|break time/.test(s);
+    /first half|second half|half[ -]?time|in progress|live|playing|extra time|penalt|break time|\\bperiod\\b/.test(s);
   const upcoming = !live && !finished && !/postponed|cancelled|abandoned|suspended/.test(s);
   return { live, finished, upcoming };
 }
@@ -157,6 +157,104 @@ function normalizeWorldCupMatch(m) {
     round: m.round || m.stage || m.group || '',
   }, 'worldcup26');
 }
+
+const FREE_FOOTBALL_BASE_URL = String(process.env.FREE_FOOTBALL_API_BASE_URL || 'https://worldcup26.ir').replace(/\/+$/, '');
+const freeFootball = axios.create({ baseURL: FREE_FOOTBALL_BASE_URL, timeout: 12000, headers: { Accept: 'application/json' } });
+let freeFootballLeaguesCache = { expiresAt: 0, rows: [] };
+let freeFootballMetaCache = { expiresAt: 0, value: null };
+
+function unwrapRecords(payload, keys) {
+  if (Array.isArray(payload)) return payload;
+  for (const key of keys) {
+    const value = payload?.[key];
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') {
+      for (const nested of keys) if (Array.isArray(value[nested])) return value[nested];
+    }
+  }
+  return [];
+}
+async function getFreeFootballMeta() {
+  if (freeFootballMetaCache.expiresAt > Date.now()) return freeFootballMetaCache.value;
+  try {
+    const response = await freeFootball.get('/get/soccer/meta');
+    freeFootballMetaCache = { expiresAt: Date.now() + 60000, value: response.data };
+    return response.data;
+  } catch (error) {
+    // Meta is diagnostic only; a transient metadata outage must not suppress fixtures.
+    return null;
+  }
+}
+async function getFreeFootballLeagues() {
+  if (freeFootballLeaguesCache.expiresAt > Date.now()) return freeFootballLeaguesCache.rows;
+  const response = await freeFootball.get('/get/soccer/leagues', { params: { kind: 'all', available: 'true' } });
+  const rows = unwrapRecords(response.data, ['leagues', 'data', 'response', 'results']);
+  freeFootballLeaguesCache = { expiresAt: Date.now() + 300000, rows };
+  return rows;
+}
+function normalizeFreeFootballMatch(match, league) {
+  if (!match || typeof match !== 'object') return null;
+  const competition = match.competition || match.league || {};
+  const competitors = match.competitors || match.teams || [];
+  const home = match.homeTeam || match.home || competitors.find?.(x => /home|local/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[0] || {};
+  const away = match.awayTeam || match.away || competitors.find?.(x => /away|visitor/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[1] || {};
+  const statusValue = match.status?.type?.detail || match.status?.type?.name || match.status?.type?.state || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';
+  const status = statusValue && typeof statusValue === 'object' ? (statusValue.detail || statusValue.long || statusValue.name || '') : statusValue;
+  const date = match.date || match.startDate || match.kickoff || match.start_time || match.match_date || match.fixture?.date || match.event_date;
+  const scoreText = String(match.score?.current || match.score?.display || match.result || match.event_final_result || '');
+  const scoreParts = scoreText.match(/(\d+)\s*[-:]\s*(\d+)/);
+  const homeScore = home.score ?? match.homeScore ?? match.home_score ?? match.score?.home ?? scoreParts?.[1];
+  const awayScore = away.score ?? match.awayScore ?? match.away_score ?? match.score?.away ?? scoreParts?.[2];
+  return toFixture({
+    id: match.id || match.eventId || match.event_id || match.match_id || match.fixture?.id,
+    date,
+    status,
+    elapsed: match.clock?.displayValue || match.elapsed || match.minute || match.status?.clock,
+    homeName: home.name || home.displayName || match.homeTeamName || match.home_team_name || match.event_home_team,
+    awayName: away.name || away.displayName || match.awayTeamName || match.away_team_name || match.event_away_team,
+    homeId: home.id || home.team_id, awayId: away.id || away.team_id,
+    homeLogo: home.logo || home.logoUrl || home.crest || '', awayLogo: away.logo || away.logoUrl || away.crest || '',
+    homeScore, awayScore,
+    leagueId: competition.id || league?.id || match.league_id,
+    league: competition.name || league?.name || match.league_name || '',
+    country: competition.country || league?.country || 'International',
+    leagueLogo: competition.logo || league?.logo || '',
+    round: match.round || match.stage || match.group || '',
+  }, 'free-football-api');
+}
+async function getFreeFootballFixtures(date, options = {}) {
+  const requestedDate = String(date || new Date().toISOString().slice(0, 10));
+  const compactDate = requestedDate.replace(/-/g, '');
+  if (compactDate.length !== 8 || [...compactDate].some(character => character < '0' || character > '9')) throw Object.assign(new Error('A valid fixture date is required.'), { code: 'INVALID_ARGUMENT' });
+  const leagues = await getFreeFootballLeagues();
+  const selected = options.league
+    ? leagues.filter(row => String(row.slug || row.key || row.id || row.name) === String(options.league))
+    : leagues.filter(row => row.available !== false && row.isAvailable !== false);
+  // The upstream service allows 120 req/min. Cap each fan-out to avoid exhausting its public quota.
+  const targets = selected.slice(0, options.league ? 1 : 8);
+  const settled = await Promise.allSettled(targets.map(async league => {
+    const slug = league.slug || league.key || league.id;
+    if (!slug) return [];
+    const response = await freeFootball.get('/get/soccer/' + encodeURIComponent(String(slug)) + '/scoreboard', { params: { dates: compactDate } });
+    const rows = unwrapRecords(response.data, ['events', 'matches', 'fixtures', 'data', 'response', 'results']);
+    return rows.map(row => normalizeFreeFootballMatch(row, league)).filter(Boolean);
+  }));
+  const fixtures = [];
+  const failures = [];
+  settled.forEach((result, index) => {
+    if (result.status === 'fulfilled') fixtures.push(...result.value);
+    else failures.push({ league: targets[index]?.slug || targets[index]?.name || 'unknown', error: result.reason?.code || 'LEAGUE_FEED_FAILED' });
+  });
+  if (!fixtures.length && failures.length) {
+    const error = new Error('The free football API returned no usable scoreboard data.');
+    error.code = 'FREE_FOOTBALL_API_UNAVAILABLE';
+    error.failures = failures;
+    throw error;
+  }
+  const meta = await getFreeFootballMeta();
+  return { response: fixtures, meta: meta ? { lastSync: meta.lastSuccessfulSync || meta.last_successful_sync || meta.lastSync || meta.last_sync || meta.last_sync_at || null } : null, leaguesQueried: targets.length, leagueFailures: failures };
+}
+
 async function getHighlightlyFixtures(date) {
   if (!HIGHLIGHTLY_KEY) return [];
   const response = await highlightly.get('/matches', { params: { date, limit: 100, offset: 0 } });
@@ -179,7 +277,7 @@ function getStatus() {
     highlightly: { configured: Boolean(HIGHLIGHTLY_KEY), role: 'football_backup', baseUrl: HIGHLIGHTLY_BASE_URL, scope: 'football fixtures and match data' },
     allSportsApi: { configured: Boolean(ALLSPORTS_KEY), role: 'football_backup', baseUrl: 'https://apiv2.allsportsapi.com/football/', scope: 'football livescores and fixtures' },
     worldCup26: { configured: Boolean(WORLD_CUP_TOKEN), role: 'tournament_only', scope: 'World Cup 2026 only; requires account JWT' },
-    freeFootballApi: { configured: false, available: false, reason: 'Public site currently advertises a waiting list; no public API credentials or endpoint documentation are available.' },
+    freeFootballApi: { configured: true, available: true, requiresApiKey: false, rateLimited: true, baseUrl: FREE_FOOTBALL_BASE_URL, scope: 'Public database-backed football scoreboards; freshness depends on upstream sync.' },
   };
 }
-module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, extractArray };
+module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getFreeFootballFixtures, getFreeFootballLeagues, getFreeFootballMeta, normalizeFreeFootballMatch, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, extractArray };

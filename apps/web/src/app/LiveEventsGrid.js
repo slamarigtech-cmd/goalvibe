@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { EventSummary } from "@/lib/api";
 
-export function LiveEventsGrid({ events }: { events: EventSummary[] }) {
-  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
+export function LiveEventsGrid({ events }) {
+  const [selectedEvent, setSelectedEvent] = useState(null);
 
   if (!events.length) {
     return (
@@ -85,7 +84,7 @@ export function LiveEventsGrid({ events }: { events: EventSummary[] }) {
             {selectedEvent.statistics && selectedEvent.statistics.length > 0 && (
               <div style={{ marginTop: 16 }}>
                 <h4 style={{ fontSize: 14, marginBottom: 8 }}>Match Statistics</h4>
-                {selectedEvent.statistics.map((stat: any, idx: number) => (
+                {selectedEvent.statistics.map((stat, idx) => (
                   <div key={idx} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "6px 0", borderBottom: "1px solid #1b3964" }}>
                     <span>{stat.homeValue ?? 0}</span>
                     <span className="muted">{stat.type}</span>
