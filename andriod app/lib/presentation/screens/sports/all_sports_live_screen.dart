@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../providers/backend_api_provider.dart';
 
@@ -292,24 +291,6 @@ class _AllSportsLiveScreenState extends ConsumerState<AllSportsLiveScreen> {
                       },
                     ),
                   ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            child: InkWell(
-              onTap: () => launchUrl(
-                Uri.parse('https://sportscore.com/'),
-                mode: LaunchMode.externalApplication,
-              ),
-              child: const Text(
-                'Football data powered by SportScore',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
           ),
         ],
       ),
