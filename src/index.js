@@ -410,17 +410,12 @@ app.post('/auth/firebase', async (req, res) => {
       admin.initializeApp({ credential: admin.credential.cert(JSON.parse(rawCredential)) });
     }
     const decoded = await admin.auth().verifyIdToken(idToken);
-    const token = authService.createToken({
-      sub: decoded.uid,
-      email: decoded.email || '',
-      role: 'user',
-      type: 'api',
-    });
-    res.json({
-      user: { id: decoded.uid, email: decoded.email || '', role: 'user' },
-      token,
-      tokenType: 'Bearer',
-    });
+    const result = await authService.createExternalSession(
+      { id: decoded.uid, email: decoded.email || '' },
+      'USER',
+    );
+    res.set('Cache-Control', 'no-store');
+    res.json(result);
   } catch (error) {
     const invalid = error.code === 'auth/id-token-expired' ||
       error.code === 'auth/argument-error' ||
