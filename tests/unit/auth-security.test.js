@@ -30,7 +30,12 @@ test('registration issues a short-lived revocable persistent session',async()=>{
  const result=await auth.register({email:'test@example.com',password:'long-enough-password'});
  const payload=auth.authenticate(result.token);
  assert.equal(payload.role,'USER');
+ assert.equal(typeof result.refreshToken,'string');
  assert.equal(await auth.isSessionActive(payload.sid),true);
+ const refreshed=await auth.refreshAccessToken(result.refreshToken);
+ assert.equal(auth.authenticate(refreshed.token).sid,payload.sid);
+ await assert.rejects(auth.refreshAccessToken(result.refreshToken),{code:'INVALID_REFRESH_TOKEN'});
+ assert.equal(typeof refreshed.refreshToken,'string');
  assert.equal((await auth.listSessions(payload.sub)).length,1);
  assert.equal(await auth.revokeSession(payload.sid),true);
  assert.equal(await auth.isSessionActive(payload.sid),false);
