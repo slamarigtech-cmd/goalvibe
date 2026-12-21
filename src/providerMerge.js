@@ -48,6 +48,31 @@ function isSameFixture(a, b) {
   if (!ap || !bp || at === null || bt === null || Math.abs(at - bt) > 6 * 60 * 60 * 1000) return false;
   return similarity(ap[0], bp[0]) >= 0.88 && similarity(ap[1], bp[1]) >= 0.88;
 }
+function swapPair(object, left, right) {
+  if (!object || typeof object !== 'object' || Array.isArray(object)) return object;
+  const copy = { ...object };
+  const value = copy[left]; copy[left] = copy[right]; copy[right] = value;
+  return copy;
+}
+function alignFixturePerspective(previous, incoming) {
+  const previousHome = normalizeTeamName(previous.homeName || previous.teams?.home?.name);
+  const incomingHome = normalizeTeamName(incoming.homeName || incoming.teams?.home?.name);
+  const incomingAway = normalizeTeamName(incoming.awayName || incoming.teams?.away?.name);
+  if (!previousHome || incomingHome === previousHome || incomingAway !== previousHome) return incoming;
+  const aligned = { ...incoming };
+  for (const [left, right] of [['homeName','awayName'],['homeScore','awayScore'],['homeId','awayId'],['homeLogo','awayLogo']]) {
+    const value = aligned[left]; aligned[left] = aligned[right]; aligned[right] = value;
+  }
+  if (aligned.teams) aligned.teams = swapPair(aligned.teams, 'home', 'away');
+  if (aligned.home && aligned.away) [aligned.home, aligned.away] = [aligned.away, aligned.home];
+  if (aligned.goals) aligned.goals = swapPair(aligned.goals, 'home', 'away');
+  if (aligned.score && typeof aligned.score === 'object') {
+    aligned.score = Object.fromEntries(Object.entries(aligned.score).map(([period, value]) => [
+      period, value && typeof value === 'object' ? swapPair(value, 'home', 'away') : value,
+    ]));
+  }
+  return aligned;
+}
 function mergeSportsEvents(providerResults) {
   const mergedEvents = [];
   for (const providerEvents of providerResults) {
@@ -57,16 +82,17 @@ function mergeSportsEvents(providerResults) {
       if (index < 0) {
         mergedEvents.push({
           ...event,
-          sources: [...new Set([...(event.sources || []), event.source].filter(Boolean))],
+          sources: [...new Set([...(alignedEvent.sources || []), alignedEvent.source].filter(Boolean))],
           fieldSources: Object.fromEntries(Object.keys(event).filter(field => !isMissing(event[field])).map(field => [field, event.source || 'unknown'])),
         });
         continue;
       }
       const previous = mergedEvents[index];
-      const merged = mergeObjects(previous, event);
+      const alignedEvent = alignFixturePerspective(previous, event);
+      const merged = mergeObjects(previous, alignedEvent);
       merged.sources = [...new Set([...(previous.sources || []), ...(event.sources || []), event.source].filter(Boolean))];
       merged.fieldSources = { ...(previous.fieldSources || {}) };
-      for (const [field, value] of Object.entries(event)) {
+      for (const [field, value] of Object.entries(alignedEvent)) {
         if (isMissing(previous[field]) && !isMissing(value)) merged.fieldSources[field] = event.source || 'unknown';
       }
       mergedEvents[index] = merged;
@@ -84,4 +110,4 @@ function mergeDetailRecords(providerArrays, keyOf) {
   }
   return [...records.values()];
 }
-module.exports = { mergeObjects, mergeSportsEvents, mergeDetailRecords, eventKey, isSameFixture, normalizeTeamName };
+module.exports = { mergeObjects, mergeSportsEvents, mergeDetailRecords, eventKey, isSameFixture, normalizeTeamName, alignFixturePerspective };
