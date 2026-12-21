@@ -213,30 +213,19 @@ function requirePermission(permission) {
 // TTLs follow data volatility; Redis is optional, with process-memory fallback.
 app.use(async (req, res, next) => {
   if (req.method !== 'GET' || ['/health', '/providers/status'].includes(req.path) || req.path === '/admin' || req.path.startsWith('/admin/')) return next();
-  const isPublicLiveFeed = req.method === 'GET' && ['/sports/live', '/dashboard/sports/live'].includes(req.path);
-  if (!isPublicLiveFeed && PROTECTED_API_PREFIXES.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))) {
-    try {
-      const supplied = bearerToken(req);
-      try { req.auth = authService.authenticate(supplied); }
-      catch (jwtError) {
-        req.auth = await platformRegistry.authenticateApiClient(supplied);
-        if (!req.auth) req.auth = await apiMarketplace.authenticateKey(supplied);
-        if (!req.auth) throw jwtError;
-      }
-      if (req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
-        return res.status(401).json({ error:'session_revoked', message:'This session is no longer active.' });
-      }
-      if (req.auth.role === 'API_CLIENT') {
-        const scope = requiredApiScope(req.path);
-        if (!(req.auth.scopes || []).includes(scope) && !(req.auth.scopes || []).includes('sports.*')) {
-          return res.status(403).json({ error:'api_scope_denied', message:'The API client does not have the required scope.', requiredScope:scope });
+  try {
+    const supplied = bearerToken(req);
+    if (supplied) {
+      try {
+        req.auth = authService.authenticate(supplied);
+        if (req.auth && req.auth.sid && !(await authService.isSessionActive(req.auth.sid))) {
+          req.auth = null;
         }
-        req.apiClientAuthenticated = true;
+      } catch (_) {
+        // Optional auth on public read endpoints: ignore invalid/expired tokens and allow public read
       }
-    } catch (error) {
-      return res.status(['API_QUOTA_EXCEEDED','API_RATE_LIMITED'].includes(error.code) ? 429 : error.code === 'API_QUOTA_STORE_UNAVAILABLE' ? 503 : 401).json({ error: error.code || 'invalid_api_token', message: error.message });
     }
-  }
+  } catch (_) {}
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
   const cacheKey = `goalvibe:http:${keyHash}`;
   const path = req.path.toLowerCase();
