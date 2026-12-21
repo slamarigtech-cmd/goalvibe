@@ -151,10 +151,11 @@ function createAppSportsRouter(providerConfig) {
     try {
       const cached = await sharedCache.get(cacheKey);
       if (cached && hasUsableData(cached.response)) return res.json({ ...cached, cache:'hit', cacheAgeSeconds:0 });
-      const { result, provider, attempted, failures } = await sharedCache.singleFlight(cacheKey, () => fetchSelected(config, sport.code, resource, params));
+      const { result, provider, attempted, failures, mergedProviders } = await sharedCache.singleFlight(cacheKey, () => fetchSelected(config, sport.code, resource, params));
       const payload = {
         response:result?.response ?? result?.data ?? result,
         provider, source:provider, sport:sport.code, sportId:sport.id, resource,
+        ...(mergedProviders ? { mergedProviders } : {}),
         providerMode:providers.length > 1 ? 'multi' : 'single',
         selectedProviders:providers, attemptedProviders:attempted, providerFailures:failures,
         fallbackAttempted:attempted.length > 1,
