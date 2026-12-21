@@ -198,10 +198,11 @@ function normalizeFreeFootballMatch(match, league) {
   const competitors = match.competitors || match.teams || [];
   const home = match.homeTeam || match.home || competitors.find?.(x => /home|local/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[0] || {};
   const away = match.awayTeam || match.away || competitors.find?.(x => /away|visitor/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[1] || {};
-  const statusValue = match.status?.type?.detail || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';\n  const status = statusValue && typeof statusValue === 'object' ? (statusValue.detail || statusValue.long || statusValue.name || '') : statusValue;
+  const statusValue = match.status?.type?.detail || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';
+  const status = statusValue && typeof statusValue === 'object' ? (statusValue.detail || statusValue.long || statusValue.name || '') : statusValue;
   const date = match.date || match.startDate || match.kickoff || match.start_time || match.match_date || match.fixture?.date || match.event_date;
   const scoreText = String(match.score?.current || match.score?.display || match.result || match.event_final_result || '');
-  const scoreParts = scoreText.match(/(\\d+)\\s*[-:]\\s*(\\d+)/);
+  const scoreParts = scoreText.match(/(\d+)\s*[-:]\s*(\d+)/);
   const homeScore = home.score ?? match.homeScore ?? match.home_score ?? match.score?.home ?? scoreParts?.[1];
   const awayScore = away.score ?? match.awayScore ?? match.away_score ?? match.score?.away ?? scoreParts?.[2];
   return toFixture({
