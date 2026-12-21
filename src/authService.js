@@ -28,19 +28,16 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
  const writeSessionIndex=saveSessionIndex||((userId,ids)=>sharedCache.set(SESSION_INDEX_PREFIX+userId,ids,SESSION_TTL,SESSION_TTL));
  async function getUsers(){const users=await load();return users&&typeof users==='object'&&!Array.isArray(users)?users:{};}
  async function saveUserMap(users){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for account changes.');if(await save(users)===false)fail('PERSISTENT_STORAGE_FAILED','Account data could not be persisted.');}
- async function issueSession(user,role,{externalAuth=false}={}){
+ async function issueSession(user,role){
   if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for secure sessions.');
   const sid=crypto.randomUUID(),now=new Date().toISOString();
-  const session={sid,userId:String(user.id||'admin'),email:user.email,role,externalAuth,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
+  const session={sid,userId:String(user.id||'admin'),email:user.email,role,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
   if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not create a persistent session.');
   const current=await readSessionIndex(session.userId);
   const sessionIds=[sid,...(Array.isArray(current)?current:[])].slice(0,30);
   if(await writeSessionIndex(session.userId,sessionIds)===false){await removeSession(sid);fail('SESSION_STORAGE_FAILED','Could not persist the session index.');}
-  const refreshSecret=crypto.randomBytes(32).toString('base64url');
-  session.refreshTokenHash=crypto.createHash('sha256').update(refreshSecret).digest('hex');
-  if(await writeSession(sid,session)===false){await removeSession(sid);fail('SESSION_STORAGE_FAILED','Could not persist refresh credentials.');}
   const token=createToken({sub:session.userId,email:session.email,role,type:'api',sid},signingSecret,ACCESS_TTL);
-  return {user:{id:session.userId,email:session.email,role},token,refreshToken:sid+'.'+refreshSecret,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
+  return {user:{id:session.userId,email:session.email,role},token,refreshToken:sid,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
  }
  async function register({email,password}={}){
   assertSigningSecret();
@@ -49,11 +46,6 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   const users=await getUsers();if(users[normalizedEmail])fail('USER_EXISTS','An account with this email already exists.');
   const user={id:crypto.randomUUID(),email:normalizedEmail,passwordHash:hashPassword(password),role:'USER',status:'active',createdAt:new Date().toISOString()};
   users[normalizedEmail]=user;await saveUserMap(users);return issueSession(user,'USER');
- }
- async function createExternalSession(user,role='USER'){
-  assertSigningSecret();
-  if(!user||!user.id)fail('INVALID_EXTERNAL_USER','A verified external user is required.');
-  return issueSession(user,role,{externalAuth:true});
  }
  async function login({email,password,otp}={}){
   assertSigningSecret();
@@ -76,28 +68,21 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   return issueSession({id:'admin',email:adminEmail},'OWNER');
  }
  function authenticate(token){const payload=verifyToken(token,signingSecret);if(payload.type!=='api')fail('INVALID_TOKEN','Invalid API token.');return payload;}
- async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())return false;if(session.userId!=='admin'&&!session.externalAuth){const users=await getUsers();const user=Object.values(users).find(row=>row?.id===session.userId);if(!user||(user.status&&user.status!=='active')||String(user.role||'USER').toUpperCase()!==String(session.role||'USER').toUpperCase())return false;}return true;}
+ async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())return false;if(session.userId!=='admin'){const users=await getUsers();const user=Object.values(users).find(row=>row?.id===session.userId);if(!user||(user.status&&user.status!=='active')||String(user.role||'USER').toUpperCase()!==String(session.role||'USER').toUpperCase())return false;}return true;}
  async function revokeSession(sid){if(!sid)return false;if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session revocation.');const session=await readSession(sid);if(!session||session.revoked)return false;const result=await removeSession(sid);if(result===false)fail('SESSION_STORAGE_FAILED','Could not revoke session.');return true;}
  async function listSessions(userId){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session management.');const ids=await readSessionIndex(userId);const sessions=[];for(const sid of Array.isArray(ids)?ids:[]){const session=await readSession(sid);if(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now())sessions.push({id:sid,createdAt:session.createdAt,lastSeenAt:session.lastSeenAt,expiresAt:session.expiresAt,email:session.email});}return sessions;}
  async function revokeUserSessions(userId){const sessions=await listSessions(userId);let revoked=0;for(const session of sessions){if(await revokeSession(session.id))revoked++;}return{revoked};}
- async function refreshAccessToken(refreshToken){
-  const parts=String(refreshToken||'').split('.');
-  if(parts.length!==2||!parts[0]||!parts[1])fail('INVALID_REFRESH_TOKEN','Refresh token is invalid. Please sign in again.');
-  const [sid,secret]=parts;
+ async function refreshSession(sid){
+  if(!sid)fail('INVALID_REFRESH_TOKEN','A valid refresh token is required.');
+  const active=await isSessionActive(sid);
+  if(!active)fail('SESSION_EXPIRED','Session has expired or been revoked.');
   const session=await readSession(sid);
-  if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())fail('SESSION_EXPIRED','Your session has expired. Please sign in again.');
-  const supplied=crypto.createHash('sha256').update(secret).digest();
-  let expected;
-  try{expected=Buffer.from(String(session.refreshTokenHash||''),'hex');}catch{expected=Buffer.alloc(0);}
-  if(expected.length!==supplied.length||!crypto.timingSafeEqual(expected,supplied))fail('INVALID_REFRESH_TOKEN','Refresh token is invalid. Please sign in again.');
-  if(!(await isSessionActive(sid)))fail('SESSION_EXPIRED','Your session is no longer active. Please sign in again.');
-  const nextSecret=crypto.randomBytes(32).toString('base64url');
-  session.refreshTokenHash=crypto.createHash('sha256').update(nextSecret).digest('hex');
+  if(!session)fail('SESSION_EXPIRED','Session not found.');
   session.lastSeenAt=new Date().toISOString();
-  if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not refresh the session.');
+  await writeSession(sid,session);
   const token=createToken({sub:session.userId,email:session.email,role:session.role,type:'api',sid},signingSecret,ACCESS_TTL);
-  return {token,refreshToken:sid+'.'+nextSecret,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
+  return {token,refreshToken:sid,tokenType:'Bearer',expiresIn:ACCESS_TTL};
  }
- return {register,login,adminLogin,createExternalSession,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshAccessToken,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
+ return {register,login,adminLogin,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshSession,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
 }
 module.exports={createAuthService,hashPassword,verifyPassword,createToken,verifyToken,verifyTotp};
