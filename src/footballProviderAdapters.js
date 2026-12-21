@@ -136,7 +136,7 @@ function normalizeWorldCupMatch(m) {
     m.event_home_team || m.localteam_name || m.team1_name;
   const awayName = away.name || away.displayName || m.awayTeamName || m.away_team_name ||
     m.event_away_team || m.visitorteam_name || m.team2_name;
-  const current = String(score.current || score.fulltime || m.currentScore ||
+  const current = String((typeof score === 'string' ? score : '') || score.current || score.fulltime || score.fullTime || m.currentScore ||
     m.score_string || m.event_final_result || m.event_ft_result || '');
   const parts = current.match(/(\d+)\s*[-:]\s*(\d+)/);
   return toFixture({
