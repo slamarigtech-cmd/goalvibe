@@ -48,6 +48,36 @@ async function fetchSelected(config, sport, resource, params) {
 function createAppSportsRouter(providerConfig) {
   const router = express.Router();
 
+  // Human-readable API index: opening the base URL in a browser should
+  // explain the available routes instead of returning the global 404.
+  router.get('/', async (req, res) => {
+    const config = await providerConfig.getConfig();
+    const providers = selectedProviders(config);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      name: 'GoalVibe App Sports Data API',
+      version: '1.0',
+      status: 'available',
+      baseUrl: '/app/sports/data',
+      description: 'Read-only sports data gateway for GoalVibe web and mobile apps.',
+      endpoints: {
+        capabilities: 'GET /app/sports/data/capabilities',
+        resource: 'GET /app/sports/data/:sport/:resource',
+        resourceById: 'GET /app/sports/data/:sport/:resource/:id',
+      },
+      examples: {
+        liveFootball: '/app/sports/data/1/matches',
+        standings: '/app/sports/data/1/standings?id=LEAGUE_ID&season=2026',
+        match: '/app/sports/data/1/match?id=FIXTURE_ID',
+      },
+      sports: SPORT_CATALOG,
+      providerMode: config.mode || (providers.length > 1 ? 'multi' : 'single'),
+      selectedProviders: providers,
+      capabilitiesUrl: '/app/sports/data/capabilities',
+      documentationUrl: '/developer'
+    });
+  });
+
   router.use(async (req, res, next) => {
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const bucket = Math.floor(Date.now() / 60000);
