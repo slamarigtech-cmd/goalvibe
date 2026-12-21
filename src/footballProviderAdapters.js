@@ -118,12 +118,51 @@ function normalizeAllSports(m) {
   }
   return fixture;
 }
-function extractArray(payload) {
+function extractArray(payload, depth = 0) {
   if (Array.isArray(payload)) return payload;
-  const candidates = [payload?.data, payload?.matches, payload?.result, payload?.response,
-    payload?.fixtures, payload?.events, payload?.data?.matches, payload?.data?.fixtures,
-    payload?.data?.events, payload?.response?.matches, payload?.response?.fixtures];
-  return candidates.find(Array.isArray) || [];
+  if (!payload || typeof payload !== 'object' || depth > 3) return [];
+  const keys = ['events', 'matches', 'fixtures', 'games', 'items', 'results', 'data', 'response', 'result', 'payload'];
+  for (const key of keys) {
+    const value = payload[key];
+    if (Array.isArray(value)) return value;
+  }
+  for (const key of keys) {
+    const value = payload[key];
+    if (value && typeof value === 'object') {
+      const nested = extractArray(value, depth + 1);
+      if (nested.length) return nested;
+    }
+  }
+  return [];
+}
+
+function normalizeTheSportsDbEvent(event) {
+  if (!event || typeof event !== 'object') return null;
+  const date = event.strTimestamp || (event.dateEvent
+    ? `${event.dateEvent}T${event.strTime || '12:00:00'}Z`
+    : event.dateEventLocal);
+  const homeScore = event.intHomeScore ?? event.intHomeScoreFT ?? event.intHomeScore90;
+  const awayScore = event.intAwayScore ?? event.intAwayScoreFT ?? event.intAwayScore90;
+  return toFixture({
+    id: event.idEvent || event.idAPIfootball || event.id,
+    date,
+    status: event.strStatus || event.strProgress || event.strPostponed || '',
+    elapsed: event.intProgress,
+    homeName: event.strHomeTeam,
+    awayName: event.strAwayTeam,
+    homeId: event.idHomeTeam,
+    awayId: event.idAwayTeam,
+    homeLogo: event.strHomeTeamBadge || '',
+    awayLogo: event.strAwayTeamBadge || '',
+    homeScore,
+    awayScore,
+    leagueId: event.idLeague,
+    league: event.strLeague || 'Football',
+    country: event.strCountry || '',
+    leagueLogo: event.strLeagueBadge || '',
+    round: event.intRound || event.strRound || '',
+    referee: event.strReferee || '',
+  }, 'thesportsdb');
 }
 function normalizeWorldCupMatch(m) {
   if (!m || typeof m !== 'object') return null;
@@ -267,7 +306,7 @@ async function getAllSportsLive() {
   return extractArray(response.data).map(normalizeAllSports).filter(Boolean);
 }
 async function getWorldCup26Fixtures() {
-  if (!WORLD_CUP_TOKEN) return [];
+  if (!WORLD_CUP_TOKEN) throw Object.assign(new Error('WORLDCUP26_TOKEN is not configured; add the WorldCup26 account JWT in the backend environment.'), { code:'PROVIDER_NOT_CONFIGURED' });
   // This source is tournament-specific, not a worldwide league feed.
   const response = await worldCup.get('/get/matches');
   return extractArray(response.data).map(normalizeWorldCupMatch).filter(Boolean);
@@ -280,4 +319,4 @@ function getStatus() {
     freeFootballApi: { configured: true, available: true, requiresApiKey: false, rateLimited: true, baseUrl: FREE_FOOTBALL_BASE_URL, scope: 'Public database-backed football scoreboards; freshness depends on upstream sync.' },
   };
 }
-module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getFreeFootballFixtures, getFreeFootballLeagues, getFreeFootballMeta, normalizeFreeFootballMatch, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, extractArray };
+module.exports = { getHighlightlyFixtures, getAllSportsLive, getWorldCup26Fixtures, getFreeFootballFixtures, getFreeFootballLeagues, getFreeFootballMeta, normalizeFreeFootballMatch, getStatus, normalizeHighlightly, normalizeAllSports, normalizeWorldCupMatch, normalizeTheSportsDbEvent, extractArray };
