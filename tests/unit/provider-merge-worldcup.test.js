@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mergeSportsEvents, isSameFixture } = require('../../src/providerMerge');
-const { normalizeWorldCupMatch, extractArray } = require('../../src/footballProviderAdapters');
+const { normalizeWorldCupMatch, normalizeTheSportsDbEvent, extractArray } = require('../../src/footballProviderAdapters');
 
 test('deduplicates the same fixture across providers despite reversed team order and small kickoff differences', () => {
   const primary = { source:'sportscore', homeName:'Argentina', awayName:'France', date:'2026-07-19T18:00:00Z', goals:{home:2,away:1} };
@@ -67,4 +67,33 @@ test('Free Football API normalizer maps scoreboard competitors into GoalVibe fix
   assert.equal(fixture.goals.home,2);
   assert.equal(fixture.goals.away,1);
   assert.equal(fixture.isLive,true);
+});
+
+test('TheSportsDB events normalize into GoalVibe fixture schema', () => {
+  const fixture = normalizeTheSportsDbEvent({
+    idEvent:'987',
+    dateEvent:'2026-12-21',
+    strTime:'18:30:00',
+    strStatus:'Match Finished',
+    strHomeTeam:'Arsenal',
+    strAwayTeam:'Chelsea',
+    idHomeTeam:'42',
+    idAwayTeam:'49',
+    intHomeScore:'2',
+    intAwayScore:'1',
+    idLeague:'4328',
+    strLeague:'English Premier League',
+    strCountry:'England',
+    strHomeTeamBadge:'https://example.com/arsenal.png',
+  });
+  assert.equal(fixture.source,'thesportsdb');
+  assert.equal(fixture.fixture.id,'987');
+  assert.equal(fixture.teams.home.name,'Arsenal');
+  assert.equal(fixture.teams.away.name,'Chelsea');
+  assert.deepEqual(fixture.goals,{home:2,away:1});
+  assert.equal(fixture.isFinished,true);
+});
+
+test('extractArray handles deeply wrapped provider match collections', () => {
+  assert.equal(extractArray({data:{payload:{results:[{id:1}]}}}).length,1);
 });
