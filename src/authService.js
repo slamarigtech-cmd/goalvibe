@@ -54,6 +54,13 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   if(user.mfaEnabled&&(!user.mfaSecret||!verifyTotp(user.mfaSecret,otp)))fail('MFA_REQUIRED','A valid authenticator code is required.');
   return issueSession(user,user.role||'USER');
  }
+ async function createExternalSession({id,email,role='USER'}={}) {
+  assertSigningSecret();
+  const externalId=String(id||'').trim(),normalizedEmail=normalizeEmail(email);
+  if(!externalId||externalId.length>256)fail('INVALID_EXTERNAL_ID','A valid external user ID is required.');
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail))fail('INVALID_EMAIL','A valid email is required.');
+  return issueSession({id:externalId,email:normalizedEmail},String(role||'USER').toUpperCase());
+ }
  async function adminLogin({email,password,code}={}){
   assertSigningSecret();
   const adminEmail=normalizeEmail(process.env.ADMIN_EMAIL),configuredHash=process.env.ADMIN_PASSWORD_HASH,configuredPassword=process.env.ADMIN_PASSWORD,manualCode=String(process.env.ADMIN_LOGIN_CODE||'').trim();
@@ -83,6 +90,6 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   const token=createToken({sub:session.userId,email:session.email,role:session.role,type:'api',sid},signingSecret,ACCESS_TTL);
   return {token,refreshToken:sid,tokenType:'Bearer',expiresIn:ACCESS_TTL};
  }
- return {register,login,adminLogin,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshSession,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
+ return {register,login,createExternalSession,adminLogin,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshSession,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
 }
 module.exports={createAuthService,hashPassword,verifyPassword,createToken,verifyToken,verifyTotp};
