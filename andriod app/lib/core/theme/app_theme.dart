@@ -40,14 +40,15 @@ class AppTheme {
         headlineSmall: TextStyle(
           color: foreground, fontWeight: FontWeight.w800, letterSpacing: -0.5,
         ),
-        titleLarge: GoogleFonts.poppins(
-          color: foreground, fontWeight: FontWeight.w700, letterSpacing: -0.25,
+        titleLarge: TextStyle(
+          fontFamily: 'Poppins', color: foreground,
+          fontWeight: FontWeight.w700, letterSpacing: -0.25,
         ),
         titleMedium: TextStyle(
           color: foreground, fontWeight: FontWeight.w700, fontSize: 16,
         ),
-        bodyMedium: GoogleFonts.inter(color: foreground),
-        bodySmall: GoogleFonts.inter(color: muted),
+        bodyMedium: const TextStyle(fontFamily: 'Inter').copyWith(color: foreground),
+        bodySmall: const TextStyle(fontFamily: 'Inter').copyWith(color: muted),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
@@ -55,8 +56,9 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.poppins(
-          color: foreground, fontWeight: FontWeight.w800, fontSize: 20,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Poppins', color: foreground,
+          fontWeight: FontWeight.w800, fontSize: 20,
         ),
         iconTheme: IconThemeData(color: foreground),
       ),

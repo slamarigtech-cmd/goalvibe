@@ -4,6 +4,8 @@ import 'package:goalvibe/core/constants/app_colors.dart';
 import 'package:goalvibe/core/theme/app_theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('GoalVibe themes', () {
     test('light theme uses Material 3 and light surfaces', () {
       final theme = AppTheme.lightTheme;
