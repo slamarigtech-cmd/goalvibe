@@ -221,7 +221,8 @@ async function getData(provider,sport,resource,params={}) {
     const response=await sportsDb.get(routes[resource],{params:paramsByResource[resource]});
     return response.data;
   }
-  if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};\n  if(id==='worldcup26'&&resource==='matches') return {response:await footballAdapters.getWorldCup26Fixtures()};
+  if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};
+  if(id==='worldcup26'&&resource==='matches') return {response:await footballAdapters.getWorldCup26Fixtures()};
   if(id==='allsportsapi'&&resource==='matches') {
     if(params.mode&&params.mode!=='live') throw unsupported(id,sp,resource);
     return {response:await footballAdapters.getAllSportsLive()};
