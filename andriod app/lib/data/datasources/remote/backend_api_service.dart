@@ -56,7 +56,7 @@ class BackendApiService {
   /// Read-only public mobile API. Provider secrets and provider selection stay
   /// on the GoalVibe server; the app never calls third-party sports providers.
   Future<Map<String, dynamic>> getAppSportsCapabilities() {
-    return _getMap('/app/sports/data/capabilities');
+    return _getMap('${ApiConstants.appSportsApiBaseUrl}/capabilities');
   }
 
   /// [sportId] is a stable GoalVibe ID (1=football, 2=basketball, ...).
@@ -82,7 +82,7 @@ class BackendApiService {
       );
     }
     return _getMap(
-      '/app/sports/data/$sportId/$safeResource',
+      '${ApiConstants.appSportsApiBaseUrl}${ApiConstants.appSportResourcePath(sportId, safeResource)}',
       queryParameters: queryParameters.isEmpty ? null : queryParameters,
     );
   }
