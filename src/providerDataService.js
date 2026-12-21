@@ -28,11 +28,11 @@ const CAPABILITIES = Object.freeze({
   highlightly:{sports:['football'],resources:['matches'],credentialRequired:true},
   allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
   'football-data':{sports:['football'],resources:['matches','match','standings','competitions','teams','scorers'],credentialRequired:true},
-  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},
+  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},\n  worldcup26:{sports:['football'],resources:['matches'],resourcesBySport:{football:['matches']},credentialRequired:true,tournamentOnly:true},
 });
 
 function capabilityCatalog() {
-  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
+  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb'||id==='worldcup26' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
 }
 function findSportScoreMatchReference(fixtures, requestedId) {
   const requested = String(requestedId || '');
@@ -220,7 +220,7 @@ async function getData(provider,sport,resource,params={}) {
     const response=await sportsDb.get(routes[resource],{params:paramsByResource[resource]});
     return response.data;
   }
-  if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};
+  if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};\n  if(id==='worldcup26'&&resource==='matches') return {response:await footballAdapters.getWorldCup26Fixtures()};
   if(id==='allsportsapi'&&resource==='matches') {
     if(params.mode&&params.mode!=='live') throw unsupported(id,sp,resource);
     return {response:await footballAdapters.getAllSportsLive()};
