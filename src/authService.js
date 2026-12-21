@@ -28,10 +28,10 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
  const writeSessionIndex=saveSessionIndex||((userId,ids)=>sharedCache.set(SESSION_INDEX_PREFIX+userId,ids,SESSION_TTL,SESSION_TTL));
  async function getUsers(){const users=await load();return users&&typeof users==='object'&&!Array.isArray(users)?users:{};}
  async function saveUserMap(users){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for account changes.');if(await save(users)===false)fail('PERSISTENT_STORAGE_FAILED','Account data could not be persisted.');}
- async function issueSession(user,role){
+ async function issueSession(user,role,{externalAuth=false}={}){
   if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for secure sessions.');
   const sid=crypto.randomUUID(),now=new Date().toISOString();
-  const session={sid,userId:String(user.id||'admin'),email:user.email,role,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
+  const session={sid,userId:String(user.id||'admin'),email:user.email,role,externalAuth,createdAt:now,lastSeenAt:now,expiresAt:new Date(Date.now()+SESSION_TTL*1000).toISOString(),mfaVerified:true};
   if(await writeSession(sid,session)===false)fail('SESSION_STORAGE_FAILED','Could not create a persistent session.');
   const current=await readSessionIndex(session.userId);
   const sessionIds=[sid,...(Array.isArray(current)?current:[])].slice(0,30);
@@ -49,6 +49,11 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   const users=await getUsers();if(users[normalizedEmail])fail('USER_EXISTS','An account with this email already exists.');
   const user={id:crypto.randomUUID(),email:normalizedEmail,passwordHash:hashPassword(password),role:'USER',status:'active',createdAt:new Date().toISOString()};
   users[normalizedEmail]=user;await saveUserMap(users);return issueSession(user,'USER');
+ }
+ async function createExternalSession(user,role='USER'){
+  assertSigningSecret();
+  if(!user||!user.id)fail('INVALID_EXTERNAL_USER','A verified external user is required.');
+  return issueSession(user,role,{externalAuth:true});
  }
  async function login({email,password,otp}={}){
   assertSigningSecret();
@@ -71,7 +76,7 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   return issueSession({id:'admin',email:adminEmail},'OWNER');
  }
  function authenticate(token){const payload=verifyToken(token,signingSecret);if(payload.type!=='api')fail('INVALID_TOKEN','Invalid API token.');return payload;}
- async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())return false;if(session.userId!=='admin'){const users=await getUsers();const user=Object.values(users).find(row=>row?.id===session.userId);if(!user||(user.status&&user.status!=='active')||String(user.role||'USER').toUpperCase()!==String(session.role||'USER').toUpperCase())return false;}return true;}
+ async function isSessionActive(sid){if(!sid)return false;const session=await readSession(sid);if(!session||session.sid!==sid||session.revoked||Date.parse(session.expiresAt)<=Date.now())return false;if(session.userId!=='admin'&&!session.externalAuth){const users=await getUsers();const user=Object.values(users).find(row=>row?.id===session.userId);if(!user||(user.status&&user.status!=='active')||String(user.role||'USER').toUpperCase()!==String(session.role||'USER').toUpperCase())return false;}return true;}
  async function revokeSession(sid){if(!sid)return false;if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session revocation.');const session=await readSession(sid);if(!session||session.revoked)return false;const result=await removeSession(sid);if(result===false)fail('SESSION_STORAGE_FAILED','Could not revoke session.');return true;}
  async function listSessions(userId){if(!persistent())fail('PERSISTENT_STORAGE_REQUIRED','Redis-backed persistent storage is required for session management.');const ids=await readSessionIndex(userId);const sessions=[];for(const sid of Array.isArray(ids)?ids:[]){const session=await readSession(sid);if(session&&session.sid===sid&&!session.revoked&&Date.parse(session.expiresAt)>Date.now())sessions.push({id:sid,createdAt:session.createdAt,lastSeenAt:session.lastSeenAt,expiresAt:session.expiresAt,email:session.email});}return sessions;}
  async function revokeUserSessions(userId){const sessions=await listSessions(userId);let revoked=0;for(const session of sessions){if(await revokeSession(session.id))revoked++;}return{revoked};}
@@ -93,6 +98,6 @@ function createAuthService({secret,loadUsers,saveUsers,loadSession,saveSession,d
   const token=createToken({sub:session.userId,email:session.email,role:session.role,type:'api',sid},signingSecret,ACCESS_TTL);
   return {token,refreshToken:sid+'.'+nextSecret,tokenType:'Bearer',expiresIn:ACCESS_TTL,session:{id:sid,expiresAt:session.expiresAt}};
  }
- return {register,login,adminLogin,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshAccessToken,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
+ return {register,login,adminLogin,createExternalSession,authenticate,isSessionActive,revokeSession,listSessions,revokeUserSessions,refreshAccessToken,createToken:(payload,ttl)=>createToken(payload,signingSecret,ttl),verifyToken:(token)=>verifyToken(token,signingSecret),verifyTotp};
 }
 module.exports={createAuthService,hashPassword,verifyPassword,createToken,verifyToken,verifyTotp};
