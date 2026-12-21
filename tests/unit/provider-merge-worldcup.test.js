@@ -6,7 +6,7 @@ const { normalizeWorldCupMatch, extractArray } = require('../../src/footballProv
 
 test('deduplicates the same fixture across providers despite reversed team order and small kickoff differences', () => {
   const primary = { source:'sportscore', homeName:'Argentina', awayName:'France', date:'2026-07-19T18:00:00Z', goals:{home:2,away:1} };
-  const backup = { source:'espn', homeName:'France', awayName:'Argentina', date:'2026-07-19T18:10:00Z', status:'completed' };
+  const backup = { source:'espn', homeName:'France', awayName:'Argentina', date:'2026-07-19T18:10:00Z', status:'completed', goals:{home:0,away:1} };
   const result = mergeSportsEvents([[primary],[backup]]);
   assert.equal(result.length, 1);
   assert.deepEqual(result[0].sources, ['sportscore','espn']);
