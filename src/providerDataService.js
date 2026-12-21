@@ -220,6 +220,10 @@ async function getData(provider,sport,resource,params={}) {
     const routes={matches:'/eventsday.php',teams:'/lookupteam.php',players:'/lookupplayer.php',leagues:'/all_leagues.php'};
     const paramsByResource={matches:{d:params.date||new Date().toISOString().slice(0,10),s:'Soccer'},teams:{id:params.id},players:{id:params.id},leagues:{}};
     const response=await sportsDb.get(routes[resource],{params:paramsByResource[resource]});
+    if (resource === 'matches') {
+      const events = footballAdapters.extractArray(response.data);
+      return { response:events.map(footballAdapters.normalizeTheSportsDbEvent).filter(Boolean) };
+    }
     return response.data;
   }
   if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};
