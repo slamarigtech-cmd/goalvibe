@@ -29,17 +29,17 @@ class MatchCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: live
-              ? [scheme.primary.withValues(alpha: 0.16), cardSurface, cardSurface]
+              ? [const Color(0xFF17345C).withValues(alpha: 0.96), cardSurface, cardSurface]
               : [cardSurface, cardSurface, scheme.surfaceContainerHigh],
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: live ? scheme.primary.withValues(alpha: 0.62) : scheme.outlineVariant,
+          color: live ? const Color(0xFF42E8D0).withValues(alpha: 0.62) : scheme.outlineVariant,
           width: live ? 1.35 : 0.9,
         ),
         boxShadow: live
-            ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.12), blurRadius: 20, offset: const Offset(0, 7))]
-            : null,
+            ? [BoxShadow(color: const Color(0xFF087F78).withValues(alpha: 0.15), blurRadius: 22, offset: const Offset(0, 8))]
+            : [BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 12, offset: const Offset(0, 4))],
       ),
       child: Material(
         color: Colors.transparent,
@@ -99,16 +99,19 @@ class MatchCard extends StatelessWidget {
                     constraints: const BoxConstraints(minWidth: 88),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
-                      color: live ? scheme.primary.withValues(alpha: 0.13) : scheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: live ? scheme.primary.withValues(alpha: 0.3) : scheme.outlineVariant),
+                      gradient: live
+                          ? const LinearGradient(colors: [Color(0xFF123A58), Color(0xFF145B67)])
+                          : null,
+                      color: live ? null : scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: live ? const Color(0xFF42E8D0).withValues(alpha: 0.38) : scheme.outlineVariant),
                     ),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(
                         scoreAvailable ? '${fixture.goalsHome}  -  ${fixture.goalsAway}' : (upcoming ? 'VS' : '—'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: scheme.onSurface, fontSize: live || !upcoming ? 23 : 17,
+                          color: live ? Colors.white : scheme.onSurface, fontSize: live || !upcoming ? 25 : 17,
                           fontWeight: FontWeight.w900, letterSpacing: -0.7,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
@@ -116,7 +119,7 @@ class MatchCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         live ? 'IN PLAY' : upcoming ? DateFormat('d MMM').format(fixture.date.toLocal()) : 'FULL TIME',
-                        style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                        style: TextStyle(color: live ? const Color(0xFF9BF5E7) : muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                       ),
                     ]),
                   ),
