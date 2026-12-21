@@ -67,6 +67,10 @@ class ApiAuthService {
               _refreshToken != null &&
               _refreshToken!.isNotEmpty;
 
+          var refreshAttempted = false;
+          if (canRefresh) {
+            refreshAttempted = true;
+          }
           if (canRefresh && await _refreshAccessToken()) {
             options.headers['Authorization'] = 'Bearer $_token';
             options.extra['goalvibeAuthRetried'] = true;
@@ -82,7 +86,8 @@ class ApiAuthService {
             }
           }
 
-          if (_isBackendRequest(options) &&
+          if (!refreshAttempted &&
+              _isBackendRequest(options) &&
               error.response?.statusCode == 401 &&
               const {
                 'INVALID_TOKEN',
@@ -135,8 +140,12 @@ class ApiAuthService {
       await _box?.put('api_token', access);
       await _box?.put('refresh_token', rotated);
       return true;
+    } on DioException catch (error) {
+      // Keep credentials during transient network/server failures. Only a
+      // rejected refresh token means the user must authenticate again.
+      if (error.response?.statusCode == 401) await clear();
+      return false;
     } catch (_) {
-      await clear();
       return false;
     }
   }
