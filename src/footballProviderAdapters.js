@@ -251,7 +251,7 @@ async function getFreeFootballFixtures(date, options = {}) {
     throw error;
   }
   const meta = await getFreeFootballMeta();
-  return { response: fixtures, meta: meta ? { lastSync: meta.lastSuccessfulSync || meta.lastSync || meta.last_sync || null } : null, leaguesQueried: targets.length, leagueFailures: failures };
+  return { response: fixtures, meta: meta ? { lastSync: meta.lastSuccessfulSync || meta.last_successful_sync || meta.lastSync || meta.last_sync || meta.last_sync_at || null } : null, leaguesQueried: targets.length, leagueFailures: failures };
 }
 
 async function getHighlightlyFixtures(date) {
