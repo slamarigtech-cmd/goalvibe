@@ -28,11 +28,12 @@ const CAPABILITIES = Object.freeze({
   highlightly:{sports:['football'],resources:['matches'],credentialRequired:true},
   allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
   'football-data':{sports:['football'],resources:['matches','match','standings','competitions','teams','scorers'],credentialRequired:true},
-  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},\n  worldcup26:{sports:['football'],resources:['matches'],resourcesBySport:{football:['matches']},credentialRequired:true,tournamentOnly:true},
+  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},
+  worldcup26:{sports:['football'],resources:['matches'],resourcesBySport:{football:['matches']},credentialRequired:true,tournamentOnly:true},
 });
 
 function capabilityCatalog() {
-  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb'||id==='worldcup26' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
+  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='worldcup26'?Boolean(process.env.WORLDCUP26_TOKEN) : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
 }
 function findSportScoreMatchReference(fixtures, requestedId) {
   const requested = String(requestedId || '');
