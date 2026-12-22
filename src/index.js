@@ -150,7 +150,7 @@ function requiredApiScope(pathname) {
 }
 
 async function requireApiToken(req, res, next) {
-  if (req.method === 'GET') {
+  if (req.method === 'GET' || req.path.startsWith('/polls') || req.path.startsWith('/predictions')) {
     return next();
   }
   try {
