@@ -225,34 +225,41 @@ function normalizeFreeFootballMatch(match, league) {
 async function getFreeFootballFixtures(date, options = {}) {
   const requestedDate = String(date || new Date().toISOString().slice(0, 10));
   const compactDate = requestedDate.replace(/-/g, '');
-  if (compactDate.length !== 8 || [...compactDate].some(character => character < '0' || character > '9')) throw Object.assign(new Error('A valid fixture date is required.'), { code: 'INVALID_ARGUMENT' });
-  const leagues = await getFreeFootballLeagues();
-  const selected = options.league
-    ? leagues.filter(row => String(row.slug || row.key || row.id || row.name) === String(options.league))
-    : leagues.filter(row => row.available !== false && row.isAvailable !== false);
-  // The upstream service allows 120 req/min. Cap each fan-out to avoid exhausting its public quota.
-  const targets = selected.slice(0, options.league ? 1 : 8);
-  const settled = await Promise.allSettled(targets.map(async league => {
-    const slug = league.slug || league.key || league.id;
-    if (!slug) return [];
-    const response = await freeFootball.get('/get/soccer/' + encodeURIComponent(String(slug)) + '/scoreboard', { params: { dates: compactDate } });
-    const rows = unwrapRecords(response.data, ['events', 'matches', 'fixtures', 'data', 'response', 'results']);
-    return rows.map(row => normalizeFreeFootballMatch(row, league)).filter(Boolean);
-  }));
-  const fixtures = [];
-  const failures = [];
-  settled.forEach((result, index) => {
-    if (result.status === 'fulfilled') fixtures.push(...result.value);
-    else failures.push({ league: targets[index]?.slug || targets[index]?.name || 'unknown', error: result.reason?.code || 'LEAGUE_FEED_FAILED' });
-  });
-  if (!fixtures.length && failures.length) {
-    const error = new Error('The free football API returned no usable scoreboard data.');
-    error.code = 'FREE_FOOTBALL_API_UNAVAILABLE';
-    error.failures = failures;
-    throw error;
+  if (compactDate.length !== 8 || [...compactDate].some(character => character < '0' || character > '9')) {
+    return { response: [], meta: null, leaguesQueried: 0, leagueFailures: [] };
   }
-  const meta = await getFreeFootballMeta();
-  return { response: fixtures, meta: meta ? { lastSync: meta.lastSuccessfulSync || meta.last_successful_sync || meta.lastSync || meta.last_sync || meta.last_sync_at || null } : null, leaguesQueried: targets.length, leagueFailures: failures };
+  try {
+    const directRes = await freeFootball.get('/get/matches', { params: { date: requestedDate } });
+    const rows = unwrapRecords(directRes.data, ['events', 'matches', 'fixtures', 'data', 'response', 'results']);
+    const directFixtures = rows.map(row => normalizeFreeFootballMatch(row, null)).filter(Boolean);
+    if (directFixtures.length > 0) {
+      return { response: directFixtures, meta: null, leaguesQueried: 1, leagueFailures: [] };
+    }
+  } catch (_) {}
+
+  try {
+    const leagues = await getFreeFootballLeagues();
+    const selected = options.league
+      ? leagues.filter(row => String(row.slug || row.key || row.id || row.name) === String(options.league))
+      : leagues.filter(row => row.available !== false && row.isAvailable !== false);
+    const targets = selected.slice(0, options.league ? 1 : 8);
+    const settled = await Promise.allSettled(targets.map(async league => {
+      const slug = league.slug || league.key || league.id;
+      if (!slug) return [];
+      const response = await freeFootball.get('/get/soccer/' + encodeURIComponent(String(slug)) + '/scoreboard', { params: { dates: compactDate } });
+      const rows = unwrapRecords(response.data, ['events', 'matches', 'fixtures', 'data', 'response', 'results']);
+      return rows.map(row => normalizeFreeFootballMatch(row, league)).filter(Boolean);
+    }));
+    const fixtures = [];
+    const failures = [];
+    settled.forEach((result, index) => {
+      if (result.status === 'fulfilled') fixtures.push(...result.value);
+      else failures.push({ league: targets[index]?.slug || targets[index]?.name || 'unknown', error: result.reason?.code || 'LEAGUE_FEED_FAILED' });
+    });
+    return { response: fixtures, meta: null, leaguesQueried: targets.length, leagueFailures: failures };
+  } catch (err) {
+    return { response: [], meta: null, leaguesQueried: 0, leagueFailures: [{ error: err.message }] };
+  }
 }
 
 async function getHighlightlyFixtures(date) {
