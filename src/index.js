@@ -1120,6 +1120,12 @@ app.get('/fixtures/live', async (req, res) => {
         return events.map(normalizeTSDBEvent).filter(Boolean).filter(f => f.isLive || ['LIVE','1H','2H','HT'].includes(f.fixture?.status?.short));
       } catch (_) { return []; }
     } },
+    { name: 'free-football-api', id: 'free-football-api', enabled: providerState.providers['free-football-api']?.enabled !== false, fetch: async () => {
+      try {
+        const freeRes = await footballProviderAdapters.getFreeFootballFixtures(today);
+        return (freeRes.response || []).filter(f => f.isLive || ['LIVE','1H','2H','HT'].includes(f.fixture?.status?.short));
+      } catch (_) { return []; }
+    } },
     { name: 'worldcup26', id: 'worldcup26', enabled: providerState.providers.worldcup26?.enabled !== false, fetch: async () => footballProviderAdapters.getWorldCup26Fixtures() },
   ];
   const providerOrder = [providerState.primary, ...providerState.backups];
@@ -1282,9 +1288,22 @@ app.get('/fixtures/date/:date', async (req, res) => {
       name: 'thesportsdb',
       enabled: providerState.providers.thesportsdb?.enabled !== false,
       fetch: async () => {
-        const tsdbRes = await sportsDbClient.get('/eventsday.php', { params: { d: date, s: 'Soccer' } });
-        const events = tsdbRes.data?.events ?? [];
-        return events.map(normalizeTSDBEvent).filter(Boolean);
+        try {
+          const tsdbRes = await sportsDbClient.get('/eventsday.php', { params: { d: date, s: 'Soccer' } });
+          const events = tsdbRes.data?.events ?? [];
+          return events.map(normalizeTSDBEvent).filter(Boolean);
+        } catch (_) { return []; }
+      }
+    },
+    {
+      id: 'free-football-api',
+      name: 'free-football-api',
+      enabled: providerState.providers['free-football-api']?.enabled !== false,
+      fetch: async () => {
+        try {
+          const freeRes = await footballProviderAdapters.getFreeFootballFixtures(date);
+          return freeRes.response || [];
+        } catch (_) { return []; }
       }
     },
     {
