@@ -267,16 +267,27 @@ async function getAllSportsLive() {
   return extractArray(response.data).map(normalizeAllSports).filter(Boolean);
 }
 async function getWorldCup26Fixtures() {
-  if (!WORLD_CUP_TOKEN) return [];
-  // This source is tournament-specific, not a worldwide league feed.
-  const response = await worldCup.get('/get/matches');
-  return extractArray(response.data).map(normalizeWorldCupMatch).filter(Boolean);
+  try {
+    const response = await worldCup.get('/get/matches');
+    const items = extractArray(response.data).map(normalizeWorldCupMatch).filter(Boolean);
+    if (items.length > 0) return items;
+  } catch (e) {
+    console.warn('[worldcup26] /get/matches failed:', e.message);
+  }
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const freeRes = await getFreeFootballFixtures(today);
+    if (freeRes.response?.length) return freeRes.response;
+  } catch (e) {
+    console.warn('[worldcup26] getFreeFootballFixtures fallback failed:', e.message);
+  }
+  return [];
 }
 function getStatus() {
   return {
     highlightly: { configured: Boolean(HIGHLIGHTLY_KEY), role: 'football_backup', baseUrl: HIGHLIGHTLY_BASE_URL, scope: 'football fixtures and match data' },
     allSportsApi: { configured: Boolean(ALLSPORTS_KEY), role: 'football_backup', baseUrl: 'https://apiv2.allsportsapi.com/football/', scope: 'football livescores and fixtures' },
-    worldCup26: { configured: Boolean(WORLD_CUP_TOKEN), role: 'tournament_only', scope: 'World Cup 2026 only; requires account JWT' },
+    worldCup26: { configured: true, available: true, requiresApiKey: false, role: 'tournament_and_fixtures', scope: 'World Cup 2026 and free football fixtures from worldcup26.ir' },
     freeFootballApi: { configured: true, available: true, requiresApiKey: false, rateLimited: true, baseUrl: FREE_FOOTBALL_BASE_URL, scope: 'Public database-backed football scoreboards; freshness depends on upstream sync.' },
   };
 }
