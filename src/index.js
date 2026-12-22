@@ -1103,8 +1103,7 @@ app.get('/fixtures/live', async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const candidates = [
     { name: 'sportscore.com', id: 'sportscore', enabled: providerState.providers.sportscore?.enabled !== false, fetch: async () => enrichSportScoreFixtures(
-      (await sportScoreService.getFootballMatches(50))
-        .filter((m) => m.isLive)
+      (await sportScoreService.getLiveFootballMatches())
         .map((m) => normalizeSimpleFixture(m, 'sportscore.com'))
         .filter(Boolean)
     ) },
@@ -1113,6 +1112,15 @@ app.get('/fixtures/live', async (req, res) => {
     { name: 'api-football', id: 'api-football', enabled: providerState.providers['api-football']?.enabled !== false && Boolean(API_FOOTBALL_KEY), fetch: async () => (await apiFootballClient.get('/fixtures', { params: { live: 'all' } })).data?.response || [] },
     { name: 'highlightly', id: 'highlightly', enabled: providerState.providers.highlightly?.enabled !== false && Boolean(process.env.HIGHLIGHTLY_API_KEY), fetch: async () => (await footballProviderAdapters.getHighlightlyFixtures(today)).filter((m) => m.isLive) },
     { name: 'allsportsapi', id: 'allsportsapi', enabled: providerState.providers.allsportsapi?.enabled !== false && Boolean(process.env.ALLSPORTS_API_KEY), fetch: () => footballProviderAdapters.getAllSportsLive() },
+    { name: 'football-data', id: 'football-data', enabled: providerState.providers['football-data']?.enabled !== false, fetch: async () => ALL_SEASON_FIXTURES.filter(f => f.isLive || ['LIVE','1H','2H','HT'].includes(f.fixture?.status?.short)) },
+    { name: 'thesportsdb', id: 'thesportsdb', enabled: providerState.providers.thesportsdb?.enabled !== false, fetch: async () => {
+      try {
+        const tsdbRes = await sportsDbClient.get('/eventsday.php', { params: { d: today, s: 'Soccer' } });
+        const events = tsdbRes.data?.events ?? [];
+        return events.map(normalizeTSDBEvent).filter(Boolean).filter(f => f.isLive || ['LIVE','1H','2H','HT'].includes(f.fixture?.status?.short));
+      } catch (_) { return []; }
+    } },
+    { name: 'worldcup26', id: 'worldcup26', enabled: providerState.providers.worldcup26?.enabled !== false, fetch: async () => footballProviderAdapters.getWorldCup26Fixtures() },
   ];
   const providerOrder = [providerState.primary, ...providerState.backups];
   candidates.sort((a, b) => {
@@ -1124,6 +1132,7 @@ app.get('/fixtures/live', async (req, res) => {
   const { results, tried } = await sharedCache.singleFlight(`${cacheKey}:refresh`, async () => {
     const results = [];
     const tried = [];
+    const hasBackups = Array.isArray(providerState.backups) && providerState.backups.length > 0;
     for (const provider of candidates) {
       if (provider.enabled === false) continue;
       const cooldownUntil = PROVIDER_COOLDOWNS.get(provider.name) || 0;
@@ -1137,8 +1146,9 @@ app.get('/fixtures/live', async (req, res) => {
         if (Array.isArray(items) && items.length) {
           PROVIDER_COOLDOWNS.delete(provider.name);
           results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
-          // Stop at the first compatible feed to conserve free-tier request quotas.
-          break;
+          if (!hasBackups) {
+            break;
+          }
         }
       } catch (error) {
         const status = error.response?.status;
@@ -1280,7 +1290,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
     {
       id: 'worldcup26',
       name: 'worldcup26',
-      enabled: providerState.providers.worldcup26?.enabled !== false && Boolean(process.env.WORLDCUP26_TOKEN),
+      enabled: providerState.providers.worldcup26?.enabled !== false,
       fetch: async () => footballProviderAdapters.getWorldCup26Fixtures()
     }
   ];
