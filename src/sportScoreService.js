@@ -61,8 +61,8 @@ function normalizeMatch(match) {
   );
   const normalizedStatusText = statusText.toLowerCase();
 
-  const isLive = /(^|_)(live|inplay|in_play|1h|2h|ht|et|pen|first_half|second_half|half_time|extra_time|break_time)(_|$)/.test(rawStatus) ||
-    /live|in.?play|first half|second half|half.?time|extra time|penalt|break time/.test(normalizedStatusText);
+  const isLive = /(^|_)(live|inplay|in_play|in_progress|playing|1h|2h|1st|2nd|ht|et|pen|first_half|second_half|half_time|extra_time|break_time)(_|$)/.test(rawStatus) ||
+    /live|in.?play|in.?progress|playing|first half|second half|half.?time|extra time|penalt|break time/.test(normalizedStatusText);
   const isFinished = !isLive && (
     /(^|_)(finished|complete|completed|ft|aet|pens|full_time|after_extra_time|after_penalties)(_|$)/.test(rawStatus) ||
     /finished|full time|after extra|after penalties|completed/.test(normalizedStatusText)
@@ -254,4 +254,30 @@ async function getTracker(sport, id) {
   return getWidget('tracker', { sport, id });
 }
 
-module.exports = { SPORT_SCORE_BASE_URL, SPORT_SCORE_WIDGETS, getWidget, getMatches, getMatch, getTeam, getStandings, getTopScorers, getPlayer, getLeaders, getTeamLeaders, getBracket, getTracker, getFootballMatches, getFootballFixtures, normalizeMatch, extractMatches };
+async function getLiveFootballMatches() {
+  try {
+    const widgetMatches = await getFootballMatches(100);
+    const liveWidget = widgetMatches.filter(m => m.isLive);
+    if (liveWidget.length > 0) return liveWidget;
+  } catch (e) {
+    console.warn('[sportscore] getFootballMatches failed:', e.message);
+  }
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const fixtureMatches = await getFootballFixtures(today, 'live', 100);
+    const liveFixtures = fixtureMatches.filter(m => m.isLive);
+    if (liveFixtures.length > 0) return liveFixtures;
+  } catch (e) {
+    console.warn('[sportscore] getFootballFixtures live failed:', e.message);
+  }
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const allToday = await getFootballFixtures(today, undefined, 100);
+    return allToday.filter(m => m.isLive);
+  } catch (e) {
+    console.warn('[sportscore] getFootballFixtures all failed:', e.message);
+  }
+  return [];
+}
+
+module.exports = { SPORT_SCORE_BASE_URL, SPORT_SCORE_WIDGETS, getWidget, getMatches, getMatch, getTeam, getStandings, getTopScorers, getPlayer, getLeaders, getTeamLeaders, getBracket, getTracker, getFootballMatches, getFootballFixtures, getLiveFootballMatches, normalizeMatch, extractMatches };
