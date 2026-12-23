@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 
 export function LiveEventsGrid({ events }) {
+  const [clockNow, setClockNow] = useState(0);
+  const [clockStart, setClockStart] = useState(0);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [pollVote, setPollVote] = useState(null);
@@ -12,6 +14,22 @@ export function LiveEventsGrid({ events }) {
   const [detailedStats, setDetailedStats] = useState([]);
   const [lineupsData, setLineupsData] = useState([]);
   const [eventsData, setEventsData] = useState([]);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    setClockStart(startedAt);
+    setClockNow(startedAt);
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [events]);
+
+  const liveStatus = (event) => {
+    if (event.elapsedSeconds == null) return event.status;
+    const seconds = event.elapsedSeconds + Math.floor((clockNow - clockStart) / 1000);
+    const minute = Math.floor(seconds / 60);
+    const second = String(seconds % 60).padStart(2, "0");
+    return `${minute}+${second}`;
+  };
 
   useEffect(() => {
     if (!selectedEvent) return;
@@ -93,7 +111,7 @@ export function LiveEventsGrid({ events }) {
               <span style={{ color: "#9cb1d0" }}>{e.competition || e.sport}</span>
               <span style={{ color: "#ff4d6d", display: "flex", alignItems: "center", gap: 5 }}>
                 <i className="live-dot" style={{ width: 7, height: 7, borderRadius: "50%", background: "#ff4d6d", display: "inline-block" }} />
-                {e.status}
+                {liveStatus(e)}
               </span>
             </div>
 
@@ -183,7 +201,7 @@ export function LiveEventsGrid({ events }) {
                       padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 800, marginTop: 4,
                       border: "1px solid rgba(239, 68, 68, 0.4)"
                     }}>
-                      ● {selectedEvent.status}
+                      ● {liveStatus(selectedEvent)}
                     </div>
                   </div>
 
