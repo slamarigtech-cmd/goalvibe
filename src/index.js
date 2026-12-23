@@ -3591,7 +3591,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
  const api=async(path)=>{
    const r=await fetch('/app/sports/data/'+path,{headers:{Accept:'application/json'},cache:'no-store'});
    const d=await r.json().catch(()=>({}));
-   if(!r.ok)throw new Error(d.message||d.error||('Sports API HTTP '+r.status));
+   if(!r.ok){
+     const error=new Error(d.message||d.error||('Sports API HTTP '+r.status));
+     error.attempted=d.attemptedProviders||[];
+     error.failures=d.failures||[];
+     throw error;
+   }
    return d;
  };
  const safeImg=u=>{try{const x=new URL(u);return x.protocol==='https:'?x.href:''}catch(_){return ''}};
@@ -3633,7 +3638,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
      const provider=p.provider||p.source||p.selectedProvider||'selected provider';
      $('sportSource').innerHTML='Source: '+esc(provider)+' · Updated '+esc(new Date().toLocaleTimeString())+(p.attribution?' · <a href="https://sportscore.com/" rel="dofollow" title="Sports data by SportScore">Powered by SportScore</a>':'');
      renderMatches();
-   }catch(err){events=[];$('sportMatches').innerHTML='<div class="error">Unable to load '+esc(sport)+' data: '+esc(err.message)+'. The selected backend provider may not support this sport or resource. No backup provider was used.</div>';$('sportSource').textContent='Provider unavailable';}
+   }catch(err){
+     events=[];
+     const attempted=Array.isArray(err.attempted)&&err.attempted.length
+       ? ' Tried providers: '+err.attempted.join(', ')+'.'
+       : '';
+     $('sportMatches').innerHTML='<div class="error">Unable to load '+esc(sport)+' data: '+esc(err.message)+'.'+esc(attempted)+' Check the selected sport/resource or retry shortly.</div>';
+     $('sportSource').textContent='Provider unavailable';
+   }
  }
  function renderObject(obj){
    if(obj==null)return '<p class="empty">No detail data was returned by the provider.</p>';
