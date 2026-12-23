@@ -49,6 +49,7 @@ async function fetchSelected(config, sport, resource, params) {
   const failures = [];
   const successful = [];
   const attempted = [];
+  let emptySuccess = null;
   for (const provider of providers) {
     try {
       const result = await getData(provider, sport, resource, params);
@@ -63,6 +64,9 @@ async function fetchSelected(config, sport, resource, params) {
         continue;
       }
       if (!hasUsableData(result)) {
+        if (!emptySuccess && result && typeof result === 'object' && Array.isArray(result.response)) {
+          emptySuccess = { result, provider };
+        }
         failures.push({ provider, error:'EMPTY_PROVIDER_RESPONSE' });
         continue;
       }
@@ -80,6 +84,9 @@ async function fetchSelected(config, sport, resource, params) {
       sources:[...(event.sources || []), provider],
     }))));
     return { result:{response:merged}, provider:successful[0].provider, attempted, failures, mergedProviders:successful.map(x=>x.provider) };
+  }
+  if (emptySuccess) {
+    return { result: emptySuccess.result, provider: emptySuccess.provider, attempted, failures };
   }
   const error = Object.assign(new Error('No selected provider returned usable data for this request.'), { code:'ALL_PROVIDERS_FAILED', failures, providers });
   throw error;
