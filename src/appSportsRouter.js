@@ -9,6 +9,17 @@ const sharedCache = require('./sharedCache');
 const localRateBuckets = new Map();
 
 const CACHE_TTL = { matches:20, match:20, events:12, statistics:20, lineups:60, tracker:8, standings:900, teams:21600, players:21600, player:21600, team:21600, leagues:3600, topscorers:900, bracket:900, leaders:900, 'team-leaders':900 };
+const COMPATIBILITY_FALLBACKS = Object.freeze([
+  'sportscore',
+  'free-football-api',
+  'espn',
+  'sportapi',
+  'api-football',
+  'highlightly',
+  'allsportsapi',
+  'football-data',
+  'thesportsdb',
+]);
 
 function extractMatchRows(data, depth = 0) {
   if (Array.isArray(data)) return data.filter(item => item && typeof item === 'object');
@@ -44,7 +55,14 @@ function selectedProviders(config) {
 }
 
 async function fetchSelected(config, sport, resource, params) {
-  const providers = selectedProviders(config);
+  const selected = selectedProviders(config);
+  const compatibilityMode = selected.length === 1;
+  const providers = selected.length > 1
+    ? selected
+    : [
+        ...selected,
+        ...COMPATIBILITY_FALLBACKS.filter((id) => !selected.includes(id)),
+      ];
   if (!providers.length) throw Object.assign(new Error('No sports data provider is currently enabled.'), { code:'NO_PROVIDER_SELECTED' });
   const failures = [];
   const successful = [];
@@ -57,6 +75,14 @@ async function fetchSelected(config, sport, resource, params) {
       if (resource === 'matches') {
         const rows = extractMatchRows(result);
         if (rows.length) {
+          if (compatibilityMode) {
+            return {
+              result: { response: rows },
+              provider,
+              attempted,
+              failures,
+            };
+          }
           successful.push({ provider, rows });
           continue;
         }
@@ -88,7 +114,10 @@ async function fetchSelected(config, sport, resource, params) {
   if (emptySuccess) {
     return { result: emptySuccess.result, provider: emptySuccess.provider, attempted, failures };
   }
-  const error = Object.assign(new Error('No selected provider returned usable data for this request.'), { code:'ALL_PROVIDERS_FAILED', failures, providers });
+  const error = Object.assign(
+    new Error('No compatible provider returned usable data for this request.'),
+    { code:'ALL_PROVIDERS_FAILED', failures, providers, attempted }
+  );
   throw error;
 }
 
@@ -185,7 +214,7 @@ function createAppSportsRouter(providerConfig) {
         response:result?.response ?? result?.data ?? result,
         provider, source:provider, sport:sport.code, sportId:sport.id, resource,
         ...(mergedProviders ? { mergedProviders } : {}),
-        providerMode:providers.length > 1 ? 'multi' : 'single',
+        providerMode:attempted.length > 1 ? 'multi' : 'single',
         selectedProviders:providers, attemptedProviders:attempted, providerFailures:failures,
         fallbackAttempted:attempted.length > 1,
         ...(provider === 'sportscore' ? { attribution:{ label:'Powered by SportScore', url:'https://sportscore.com/', rel:'dofollow' } } : {})
@@ -198,8 +227,10 @@ function createAppSportsRouter(providerConfig) {
       const status = error.code === 'NO_PROVIDER_SELECTED' ? 503 : error.code === 'INVALID_ARGUMENT' ? 400 : 502;
       return res.status(status).json({
         error:error.code || 'PROVIDER_FAILURE', message:error.message, failures:error.failures || [],
-        providerMode:providers.length > 1 ? 'multi' : 'single', selectedProviders:providers,
-        sport:sport.code, sportId:sport.id, resource, fallbackAttempted:providers.length > 1
+        attemptedProviders:error.attempted || [],
+        providerMode:error.attempted?.length > 1 ? 'multi' : 'single', selectedProviders:providers,
+        sport:sport.code, sportId:sport.id, resource,
+        fallbackAttempted:(error.attempted?.length || 0) > 1
       });
     }
   });
