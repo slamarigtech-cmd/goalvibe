@@ -34,9 +34,9 @@ function parseScore(value) {
 }
 function statusFlags(raw) {
   const s = String(raw || '').toLowerCase();
-  const finished = /finished|final|completed|complete|full[ -]?time|after extra|after penalties|awarded|\\bft\\b/.test(s);
+  const finished = /finished|final|completed|complete|full[ -]?time|after extra|after penalties|awarded|\bft\b/.test(s);
   const live = !finished &&
-    /first half|second half|half[ -]?time|in progress|live|playing|extra time|penalt|break time|\\bperiod\\b/.test(s);
+    /first half|second half|half[ -]?time|in progress|live|playing|extra time|penalt|break time|\bperiod\b/.test(s);
   const upcoming = !live && !finished && !/postponed|cancelled|abandoned|suspended/.test(s);
   return { live, finished, upcoming };
 }
@@ -194,28 +194,49 @@ async function getFreeFootballLeagues() {
 }
 function normalizeFreeFootballMatch(match, league) {
   if (!match || typeof match !== 'object') return null;
-  const competition = match.competition || match.league || {};
-  const competitors = match.competitors || match.teams || [];
+  const competition = match.competition || match.league ||
+    match.competitions?.[0] || {};
+  const competitors = match.competitors || match.teams ||
+    competition.competitors || match.competitions?.[0]?.competitors || [];
   const home = match.homeTeam || match.home || competitors.find?.(x => /home|local/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[0] || {};
   const away = match.awayTeam || match.away || competitors.find?.(x => /away|visitor/i.test(String(x.homeAway || x.position || x.side || ''))) || competitors[1] || {};
-  const statusValue = match.status?.type?.detail || match.status?.type?.name || match.status?.type?.state || match.status?.long || match.status?.description || match.status || match.state || match.event_status || '';
+  const statusValue = match.status?.type?.detail || match.status?.type?.name ||
+    match.status?.type?.state || match.status?.long || match.status?.description ||
+    match.status || competition.status?.type?.detail ||
+    competition.status?.type?.name || competition.status?.type?.state ||
+    match.state || match.event_status || '';
   const status = statusValue && typeof statusValue === 'object' ? (statusValue.detail || statusValue.long || statusValue.name || '') : statusValue;
-  const date = match.date || match.startDate || match.kickoff || match.start_time || match.match_date || match.fixture?.date || match.event_date;
+  const date = match.date || match.startDate || match.kickoff || match.start_time ||
+    match.match_date || match.fixture?.date || match.event_date ||
+    competition.date || competition.startDate;
   const scoreText = String(match.score?.current || match.score?.display || match.result || match.event_final_result || '');
   const scoreParts = scoreText.match(/(\d+)\s*[-:]\s*(\d+)/);
-  const homeScore = home.score ?? match.homeScore ?? match.home_score ?? match.score?.home ?? scoreParts?.[1];
-  const awayScore = away.score ?? match.awayScore ?? match.away_score ?? match.score?.away ?? scoreParts?.[2];
+  const homeTeam = home.team || home;
+  const awayTeam = away.team || away;
+  const homeScore = home.score ?? homeTeam.score ?? match.homeScore ??
+    match.home_score ?? match.score?.home ?? scoreParts?.[1];
+  const awayScore = away.score ?? awayTeam.score ?? match.awayScore ??
+    match.away_score ?? match.score?.away ?? scoreParts?.[2];
   return toFixture({
-    id: match.id || match.eventId || match.event_id || match.match_id || match.fixture?.id,
+    id: match.id || match.eventId || match.event_id || match.match_id ||
+      match.fixture?.id || competition.id,
     date,
     status,
-    elapsed: match.clock?.displayValue || match.elapsed || match.minute || match.status?.clock,
-    homeName: home.name || home.displayName || match.homeTeamName || match.home_team_name || match.event_home_team,
-    awayName: away.name || away.displayName || match.awayTeamName || match.away_team_name || match.event_away_team,
-    homeId: home.id || home.team_id, awayId: away.id || away.team_id,
-    homeLogo: home.logo || home.logoUrl || home.crest || '', awayLogo: away.logo || away.logoUrl || away.crest || '',
+    elapsed: match.clock?.displayValue || match.elapsed || match.minute ||
+      match.status?.clock || competition.status?.clock,
+    homeName: homeTeam.name || homeTeam.displayName || match.homeTeamName ||
+      match.home_team_name || match.event_home_team,
+    awayName: awayTeam.name || awayTeam.displayName || match.awayTeamName ||
+      match.away_team_name || match.event_away_team,
+    homeId: homeTeam.id || home.id || home.team_id,
+    awayId: awayTeam.id || away.id || away.team_id,
+    homeLogo: homeTeam.logo || homeTeam.logoUrl || homeTeam.crest ||
+      home.logo || home.logoUrl || home.crest || '',
+    awayLogo: awayTeam.logo || awayTeam.logoUrl || awayTeam.crest ||
+      away.logo || away.logoUrl || away.crest || '',
     homeScore, awayScore,
-    leagueId: competition.id || league?.id || match.league_id,
+    leagueId: league?.id || league?.source_id || match.league_id ||
+      competition.league_id || competition.league?.id,
     league: competition.name || league?.name || match.league_name || '',
     country: competition.country || league?.country || 'International',
     leagueLogo: competition.logo || league?.logo || '',
