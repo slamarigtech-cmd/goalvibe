@@ -12,6 +12,7 @@ const CACHE_TTL = { matches:20, match:20, events:12, statistics:20, lineups:60, 
 const COMPATIBILITY_FALLBACKS = Object.freeze([
   'sportscore',
   'free-football-api',
+  'worldcup26',
   'espn',
   'sportapi',
   'api-football',
@@ -217,6 +218,14 @@ function createAppSportsRouter(providerConfig) {
         providerMode:attempted.length > 1 ? 'multi' : 'single',
         selectedProviders:providers, attemptedProviders:attempted, providerFailures:failures,
         fallbackAttempted:attempted.length > 1,
+        fallbackUsed:provider !== config.primary,
+        providerMapping:{
+          selectedProvider:config.primary,
+          resolvedProvider:provider,
+          fallbackUsed:provider !== config.primary,
+          attemptedProviders:attempted,
+          providerFailures:failures,
+        },
         ...(provider === 'sportscore' ? { attribution:{ label:'Powered by SportScore', url:'https://sportscore.com/', rel:'dofollow' } } : {})
       };
       await sharedCache.set(cacheKey, payload, ttl, Math.max(ttl * 6, 300));
