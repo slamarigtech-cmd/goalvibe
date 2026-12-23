@@ -35,7 +35,7 @@ function createProviderDataRouter(providerConfig) {
       const payload = {
         response:selected.result?.response ?? selected.result?.data ?? selected.result,
         provider:selected.provider, source:selected.provider, sport, resource,
-        providerMode:providers.length > 1 ? 'multi' : 'single', selectedProviders:providers,
+        providerMode:attempted.length > 1 ? 'multi' : 'single', selectedProviders:providers,
         attemptedProviders:selected.attempted, providerFailures:selected.failures,
         fallbackAttempted:selected.attempted.length > 1,
         coverage:{supported:true},
@@ -47,7 +47,15 @@ function createProviderDataRouter(providerConfig) {
       const stale = await sharedCache.getStale(key);
       if (stale && hasUsableData(stale.response)) return res.json({ ...stale, cache:'stale', staleFallback:true });
       const status = error.code === 'NO_PROVIDER_SELECTED' ? 503 : error.code === 'INVALID_ARGUMENT' ? 400 : 502;
-      return res.status(status).json({ error:error.code || 'PROVIDER_FAILURE', message:error.message, failures:error.failures || [], providerMode:providers.length > 1 ? 'multi' : 'single', selectedProviders:providers, fallbackAttempted:providers.length > 1 });
+      return res.status(status).json({
+        error:error.code || 'PROVIDER_FAILURE',
+        message:error.message,
+        failures:error.failures || [],
+        attemptedProviders:error.attempted || [],
+        providerMode:(error.attempted?.length || 0) > 1 ? 'multi' : 'single',
+        selectedProviders:providers,
+        fallbackAttempted:(error.attempted?.length || 0) > 1,
+      });
     }
   }
 
