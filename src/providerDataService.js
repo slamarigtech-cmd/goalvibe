@@ -88,6 +88,14 @@ async function getSportScoreMatchByFixtureId(sport, requestedId, date, bySlug = 
   } catch (error) {
     if (error.response?.status !== 404) throw error;
   }
+  try {
+    const liveMatches = await sportScore.getLiveFootballMatches();
+    const reference = findSportScoreMatchReference(liveMatches, requested);
+    if (reference?.id) return sportScore.getMatch(sport, reference.id, false);
+    if (reference?.slug) return sportScore.getMatch(sport, reference.slug, true);
+  } catch (error) {
+    if (error.response?.status !== 404) throw error;
+  }
   throw Object.assign(new Error('SportScore could not resolve this GoalVibe fixture ID to a provider match ID. Refresh the fixtures list and try again.'), { code:'PROVIDER_MATCH_NOT_FOUND' });
 }
 
