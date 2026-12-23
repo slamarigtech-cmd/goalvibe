@@ -35,9 +35,17 @@ function createProviderDataRouter(providerConfig) {
       const payload = {
         response:selected.result?.response ?? selected.result?.data ?? selected.result,
         provider:selected.provider, source:selected.provider, sport, resource,
-        providerMode:attempted.length > 1 ? 'multi' : 'single', selectedProviders:providers,
+        providerMode:selected.attempted.length > 1 ? 'multi' : 'single', selectedProviders:providers,
         attemptedProviders:selected.attempted, providerFailures:selected.failures,
         fallbackAttempted:selected.attempted.length > 1,
+        fallbackUsed:selected.provider !== config.primary,
+        providerMapping:{
+          selectedProvider:config.primary,
+          resolvedProvider:selected.provider,
+          fallbackUsed:selected.provider !== config.primary,
+          attemptedProviders:selected.attempted,
+          providerFailures:selected.failures,
+        },
         coverage:{supported:true},
         ...(selected.provider === 'sportscore' ? { attribution:{label:'Powered by SportScore',url:'https://sportscore.com/',rel:'dofollow'} } : {})
       };
