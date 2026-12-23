@@ -43,7 +43,8 @@ const { startFcmMatchWatcher } = require('./fcmWatcher');
 const { createAuthService } = require('./authService');
 const providerConfig = require('./providerConfig');
 const { createProviderDataRouter } = require('./providerDataRouter');
-const { createAppSportsRouter } = require('./appSportsRouter');
+const { createAppSportsRouter, fetchSelected } = require('./appSportsRouter');
+const { getData } = require('./providerDataService');
 const { createApiMarketplace } = require('./apiMarketplace');
 const apiMarketplace = createApiMarketplace();
 const { createPlatformRegistry, hasPermission, PERMISSIONS } = require('./modules/admin/platformRegistry');
@@ -1088,8 +1089,24 @@ function normalizeSimpleFixture(event, provider) {
     : event.isLive
       ? 'LIVE'
       : (event.statusShort || event.status_text || event.status || 'NS');
+  const clockParts = String(event.displayClock || '').match(/^(\d+)(?:[:+])(\d{1,2})$/);
+  const elapsedSeconds = clockParts
+    ? (Number(clockParts[1]) * 60) + Number(clockParts[2])
+    : (event.elapsed == null ? null : Number(event.elapsed) * 60);
   return {
-    fixture: { id, date: new Date(date).toISOString(), timestamp: Math.floor(Date.parse(date) / 1000), timezone: 'UTC', referee: '', status: { short: shortStatus, long: status, elapsed: null } },
+    fixture: {
+      id,
+      date: new Date(date).toISOString(),
+      timestamp: Math.floor(Date.parse(date) / 1000),
+      timezone: 'UTC',
+      referee: '',
+      status: {
+        short: shortStatus,
+        long: status,
+        elapsed: event.elapsed == null ? null : Number(event.elapsed),
+        elapsedSeconds,
+      },
+    },
     league: { id: 0, name: event.league || event.competition || '', country: '', logo: '', flag: '', season: new Date(date).getUTCFullYear(), round: '' },
     teams: {
       home: { id: 0, name: home, logo: event.homeLogo || event.home_logo || '', winner: null },
@@ -1180,6 +1197,11 @@ app.get('/fixtures/live', async (req, res) => {
   const cacheKey = `goalvibe:live:football:v3:${providerOrderKey}`;
   const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
   if (cached?.response?.length) {
+    for (const fixture of cached.response) {
+      if (fixture.fixture?.id) {
+        MATCH_LOOKUP.set(Number(fixture.fixture.id), fixture);
+      }
+    }
     return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
   }
 
@@ -2216,6 +2238,39 @@ async function findMatch(fixtureId) {
   return null;
 }
 
+async function resolveEspnProviderFixtureId(match, fallbackId) {
+  if (match?.providerIds?.espn) return match.providerIds.espn;
+  if (!match?.fixture?.date) return fallbackId;
+  try {
+    const date = match.fixture.date.slice(0, 10);
+    const espnFixtures = await espnService.getFixturesByDate(date);
+    const resolved = findMatchingEspnFixture(espnFixtures, match);
+    return resolved?.fixture?.id || fallbackId;
+  } catch (_) {
+    return fallbackId;
+  }
+
+  async function resolveApiFootballFixtureId(match, fallbackId) {
+    if (!match?.fixture?.date) return fallbackId;
+    try {
+      const date = match.fixture.date.slice(0, 10);
+      const response = await apiFootballClient.get('/fixtures', { params: { date } });
+      const candidates = response.data?.response || [];
+      const home = normalizeParticipantName(match.teams?.home?.name);
+      const away = normalizeParticipantName(match.teams?.away?.name);
+      const found = candidates.find((item) => {
+        const itemHome = normalizeParticipantName(item.teams?.home?.name);
+        const itemAway = normalizeParticipantName(item.teams?.away?.name);
+        return (itemHome === home && itemAway === away) ||
+          (itemHome === away && itemAway === home);
+      });
+      return found?.fixture?.id || fallbackId;
+    } catch (_) {
+      return fallbackId;
+    }
+  }
+}
+
 async function getSportScoreMatchDetail(match) {
   const providerId = match?.providerIds?.sportscore || match?.providerIds?.['sportscore.com'];
   const slug = match?.providerIds?.sportscoreSlug;
@@ -2270,7 +2325,25 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   try {
     let match = null;
     try { match = await findMatch(fixtureId); } catch (_) {}
-    const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    const providerFixtureId = await resolveEspnProviderFixtureId(match, fixtureId);
+    const sportScoreReference =
+      match?.providerIds?.sportscoreSlug ||
+      match?.providerIds?.sportscore ||
+      fixtureId;
+    try {
+      const compatibleStats = await getData('sportscore', 'football', 'statistics', {
+        id: sportScoreReference,
+        slug: match?.providerIds?.sportscoreSlug || undefined,
+        date: match?.fixture?.date?.slice(0, 10),
+      });
+      const rows = compatibleStats?.response;
+      if (Array.isArray(rows) && rows.length) {
+        setCache(cacheKey, rows, TTL.STATS);
+        return res.json({ response:rows, source:'sportscore-compatible-fallback' });
+      }
+    } catch (e) {
+      console.warn(`[stats] SportScore compatibility fallback failed for ${fixtureId}:`, e.message);
+    }
     // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
     // Resolve and request the original provider match before querying unrelated provider IDs.
     if (match && providerState.providers.sportscore?.enabled) {
@@ -2302,11 +2375,31 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
     }    }
 
 
+    // Compatibility fallback: ESPN and API-Football remain usable even when
+    // they are not the configured primary or backup provider.
+    if (providerState.providers.espn?.enabled !== true) {
+      try {
+        const fallbackSummary = await espnService.getMatchSummary(providerFixtureId);
+        const fallbackStats = fallbackSummary
+          ? espnService.extractStatistics(fallbackSummary)
+          : [];
+        if (fallbackStats?.length) {
+          setCache(cacheKey, fallbackStats, TTL.STATS);
+          return res.json({ response:fallbackStats, source:'espn-compatible-fallback' });
+        }
+      } catch (e) {
+        console.warn(`[stats] ESPN compatibility fallback failed for ${fixtureId}:`, e.message);
+      }
+    }
+
     // Fallback: API-Football (flattened if returned)
-    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
+    if (!API_FOOTBALL_KEY) {
       return res.status(503).json({ error: 'provider_unavailable', message: 'Match statistics provider is not configured.' });
     }
-    const r = await apiFootballClient.get('/fixtures/statistics', { params: { fixture: fixtureId } });
+    const apiFootballFixtureId = await resolveApiFootballFixtureId(match, fixtureId);
+    const r = await apiFootballClient.get('/fixtures/statistics', {
+      params: { fixture: apiFootballFixtureId },
+    });
     const raw = r.data?.response ?? [];
     const flattened = [];
     for (const entry of raw) {
@@ -2341,7 +2434,25 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   try {
     let match = null;
     try { match = await findMatch(fixtureId); } catch (_) {}
-    const providerFixtureId = match?.providerIds?.espn || fixtureId;
+    const providerFixtureId = await resolveEspnProviderFixtureId(match, fixtureId);
+    const sportScoreReference =
+      match?.providerIds?.sportscoreSlug ||
+      match?.providerIds?.sportscore ||
+      fixtureId;
+    try {
+      const compatibleLineups = await getData('sportscore', 'football', 'lineups', {
+        id: sportScoreReference,
+        slug: match?.providerIds?.sportscoreSlug || undefined,
+        date: match?.fixture?.date?.slice(0, 10),
+      });
+      const rows = compatibleLineups?.response;
+      if (Array.isArray(rows) && rows.length) {
+        setCache(cacheKey, rows, TTL.LINEUPS);
+        return res.json({ response:rows, source:'sportscore-compatible-fallback' });
+      }
+    } catch (e) {
+      console.warn(`[lineups] SportScore compatibility fallback failed for ${fixtureId}:`, e.message);
+    }
     if (match && providerState.providers.sportscore?.enabled) {
     try {
       const detail = await getSportScoreMatchDetail(match);
@@ -2371,11 +2482,32 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
     }    }
 
 
+    // Compatibility fallback: ESPN and API-Football can still supply a
+    // lineup when the selected provider does not expose one.
+    if (providerState.providers.espn?.enabled !== true) {
+      try {
+        const fallbackSummary = await espnService.getMatchSummary(providerFixtureId);
+        const fallbackLineups = fallbackSummary
+          ? espnService.extractLineups(fallbackSummary)
+          : [];
+        if (fallbackLineups?.length &&
+            (fallbackLineups[0]?.startXI?.length || fallbackLineups[1]?.startXI?.length)) {
+          setCache(cacheKey, fallbackLineups, TTL.LINEUPS);
+          return res.json({ response:fallbackLineups, source:'espn-compatible-fallback' });
+        }
+      } catch (e) {
+        console.warn(`[lineups] ESPN compatibility fallback failed for ${fixtureId}:`, e.message);
+      }
+    }
+
     // Fallback: API-Football
-    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
+    if (!API_FOOTBALL_KEY) {
       return res.status(503).json({ error: 'provider_unavailable', message: 'Lineup provider is not configured.' });
     }
-    const r = await apiFootballClient.get('/fixtures/lineups', { params: { fixture: fixtureId } });
+    const apiFootballFixtureId = await resolveApiFootballFixtureId(match, fixtureId);
+    const r = await apiFootballClient.get('/fixtures/lineups', {
+      params: { fixture: apiFootballFixtureId },
+    });
     const data = r.data?.response ?? [];
     setCache(cacheKey, data, TTL.LINEUPS);
     return res.json({ response: data, source: 'api-football' });
@@ -3266,17 +3398,21 @@ app.get('/leagues/catalog', async (req, res) => {
         season,
         type: item.league?.type || '',
       })).filter((item) => item.id && item.name);
-      const countries = [...new Set(leagues.map((item) => item.country).filter(Boolean))];
-      return res.json({
-        response: leagues,
-        paging: result.data?.paging || { current: page, total: page },
-        countries,
-        season,
-        source: 'api-football',
-      });
+      if (leagues.length) {
+        const countries = [...new Set(leagues.map((item) => item.country).filter(Boolean))];
+        return res.json({
+          response: leagues,
+          paging: result.data?.paging || { current: page, total: page },
+          countries,
+          season,
+          source: 'api-football',
+        });
+      }
     } catch (error) {
       if (!apiFootballFailover.isRateLimitError(error)) {
-        return sendApiFootballFailure(res, error);
+        apiFootballError = error;
+      } else {
+        apiFootballError = error;
       }
       apiFootballError = error;
     }
@@ -3433,7 +3569,7 @@ async function handleSportsLive(req, res) {
   if (!providerId || state.providers?.[providerId]?.enabled !== true) {
     return res.status(503).json({ error:'NO_PROVIDER_SELECTED', message:'Enable exactly one sports data provider in Admin > Providers.', response:[], count:0, counts:{live:0,upcoming:0,results:0}, sources:[], providerMode:'single' });
   }
-  const providerNames = { sportscore:'sportscore.com', sportapi:'sportapi.ai', espn:'espn', 'api-football':'api-football', highlightly:'highlightly', allsportsapi:'allsportsapi', 'football-data':'football-data.org', thesportsdb:'thesportsdb' };
+  const providerNames = { sportscore:'sportscore.com', sportapi:'sportapi.ai', espn:'espn', 'api-football':'api-football', highlightly:'highlightly', allsportsapi:'allsportsapi', 'football-data':'football-data.org', thesportsdb:'thesportsdb', 'free-football-api':'free-football-api', worldcup26:'worldcup26' };
   const source = providerNames[providerId] || providerId;
   const todayUtc = new Date().toISOString().slice(0,10);
   const dates = requestedDate ? [requestedDate] : providerId === 'allsportsapi' ? [todayUtc] : Array.from({length:8},(_,offset)=>new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+offset-1)).toISOString().slice(0,10));
@@ -3441,49 +3577,21 @@ async function handleSportsLive(req, res) {
   const cached = getCached(cacheKey);
   if (cached) return res.json(cached);
   try {
+    const attemptedProviders = [];
+    const providerFailures = [];
+    const resolvedSources = [];
     const byDate = await Promise.all(dates.map(async (day) => {
       try {
-        let records = [];
-        switch (providerId) {
-          case 'sportscore':
-            records = await sportScoreService.getFootballFixtures(day, undefined, 100);
-            break;
-          case 'sportapi':
-            if (!process.env.SPORTAPI_KEY) throw Object.assign(new Error('SPORTAPI_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
-            records = await sportApiService.getSportFixtures('football', day);
-            break;
-          case 'espn':
-            records = await espnService.getFixturesByDate(day);
-            break;
-          case 'api-football': {
-            if (!API_FOOTBALL_KEY) throw Object.assign(new Error('API_FOOTBALL_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
-            const response = await apiFootballClient.get('/fixtures', { params:{ date:day } });
-            records = response.data?.response || [];
-            break;
-          }
-          case 'highlightly':
-            if (!process.env.HIGHLIGHTLY_API_KEY) throw Object.assign(new Error('HIGHLIGHTLY_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
-            records = await footballProviderAdapters.getHighlightlyFixtures(day);
-            break;
-          case 'allsportsapi':
-            if (!process.env.ALLSPORTS_API_KEY) throw Object.assign(new Error('ALLSPORTS_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
-            if (mode !== 'live' && mode !== 'all') throw Object.assign(new Error('AllSportsAPI adapter currently supports live scores only; upcoming and results are not available through this integration.'), { code:'PROVIDER_MODE_UNSUPPORTED' });
-            records = await footballProviderAdapters.getAllSportsLive();
-            break;
-          case 'football-data': {
-            if (!FOOTBALL_DATA_KEY) throw Object.assign(new Error('FOOTBALL_DATA_API_KEY is not configured.'), { code:'PROVIDER_NOT_CONFIGURED' });
-            const response = await footballDataClient.get('/matches', { params:{ dateFrom:day, dateTo:day } });
-            records = (response.data?.matches || []).map(normalizeFDFixture);
-            break;
-          }
-          case 'thesportsdb': {
-            const response = await sportsDbClient.get('/eventsday.php', { params:{ d:day, s:'Soccer' } });
-            records = (response.data?.events || []).map(normalizeTSDBEvent).filter(Boolean);
-            break;
-          }
-          default:
-            throw Object.assign(new Error('Unsupported provider.'), { code:'UNSUPPORTED_PROVIDER' });
-        }
+        const selected = await fetchSelected(state, 'football', 'matches', {
+          date:day,
+          mode,
+          limit:100,
+        });
+        const records = selected.result?.response ?? [];
+        attemptedProviders.push(...selected.attempted);
+        providerFailures.push(...selected.failures);
+        const resolvedName = providerNames[selected.provider] || selected.provider;
+        if (!resolvedSources.includes(resolvedName)) resolvedSources.push(resolvedName);
         return (Array.isArray(records) ? records : []).map((event) => {
           const fixtureDate = event.date || event.fixture?.date || event.utcDate || null;
           const statusShort = event.statusShort || event.fixture?.status?.short || event.fixture?.status?.long || event.status || '';
@@ -3501,7 +3609,11 @@ async function handleSportsLive(req, res) {
             isLive: event.isLive === true || ['1H','2H','HT','ET','PEN','LIVE','IN_PLAY','PAUSED'].includes(String(statusShort).toUpperCase()),
             isFinished: event.isFinished === true || ['FT','AET','PENS','FINISHED','COMPLETED'].includes(String(statusShort).toUpperCase()),
           });
-          return { ...normalized, source, sources:[source] };
+          return {
+            ...normalized,
+            source:resolvedName,
+            sources:[resolvedName],
+          };
         }).filter((event) => event && event.homeName && event.awayName && event.date);
       } catch (error) {
         console.warn('[sports/live] selected provider ' + source + ' failed for ' + day + ': ' + error.message);
@@ -3516,7 +3628,33 @@ async function handleSportsLive(req, res) {
     const events = [...unique.values()];
     const response = mode === 'all' ? events : filterSportsEvents(events, mode, requestedDate);
     const counts = { live:events.filter(e=>e.isLive).length, upcoming:events.filter(e=>e.isUpcoming).length, results:events.filter(e=>e.isFinished).length };
-    const payload = { response, count:response.length, counts, mode, updatedAt:new Date().toISOString(), sources:[source], providerPriority:[source], providerMode:'single', selectedProvider:providerId, attribution:providerId==='sportscore'?{sportScore:'Powered by SportScore',url:'https://sportscore.com/'}:undefined };
+    const uniqueAttempted = [...new Set(attemptedProviders)];
+    const fallbackUsed = resolvedSources.some((item) => item !== source);
+    const payload = {
+      response,
+      count:response.length,
+      counts,
+      mode,
+      updatedAt:new Date().toISOString(),
+      sources:resolvedSources.length ? resolvedSources : [source],
+      providerPriority:uniqueAttempted,
+      providerMode:uniqueAttempted.length > 1 ? 'multi' : 'single',
+      selectedProvider:providerId,
+      attemptedProviders:uniqueAttempted,
+      providerFailures,
+      fallbackAttempted:uniqueAttempted.length > 1,
+      fallbackUsed,
+      providerMapping:{
+        selectedProvider:providerId,
+        resolvedProviders:resolvedSources,
+        fallbackUsed,
+        attemptedProviders:uniqueAttempted,
+        providerFailures,
+      },
+      attribution:resolvedSources.includes('sportscore.com')
+        ? { sportScore:'Powered by SportScore', url:'https://sportscore.com/' }
+        : undefined,
+    };
     setCache(cacheKey,payload,providerId==='api-football'||providerId==='sportapi'?300:180);
     res.set('Cache-Control','public, max-age=30, stale-while-revalidate=30');
     return res.json(payload);
@@ -3552,6 +3690,25 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:18px 0}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button,.refresh{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:700;transition:transform .16s,border-color .16s,background .16s}.tabs button:hover,.refresh:hover{transform:translateY(-1px);border-color:var(--cyan)}.tabs button.active{background:linear-gradient(120deg,var(--sport-accent,var(--blue)),var(--blue));border-color:var(--sport-accent,var(--blue));color:#fff}.search{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 13px;outline:none}.search:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(40,200,255,.14)}.refresh{margin-left:auto}.section-title{display:flex;align-items:center;justify-content:space-between;margin:22px 0 12px}.section-title h2{font-size:17px;margin:0}.section-title span{font-size:12px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.match{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0;box-shadow:var(--surface-shadow);transition:transform .18s,border-color .18s,box-shadow .18s}.match:hover{transform:translateY(-3px);border-color:var(--cyan);box-shadow:0 18px 40px rgba(25,100,200,.14)}.match-top{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px;margin-bottom:15px}.league{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status{font-weight:800;color:#c4d6f4;white-space:nowrap}.status.live{color:#ff7b90}.teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}.team{text-align:center;min-width:0}.team img{width:34px;height:34px;object-fit:contain;display:block;margin:0 auto 7px}.team-name{font-size:13px;font-weight:700;overflow-wrap:anywhere}.score{text-align:center;font-size:25px;font-weight:900;letter-spacing:1px;white-space:nowrap;color:var(--text)}.score small{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:0;margin-top:3px}.match-bottom{border-top:1px solid #1b3457;margin-top:14px;padding-top:10px;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px}.source{color:var(--cyan)}.profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.profile-item{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.profile-item small{display:block;color:var(--muted);text-transform:capitalize;font-size:11px;margin-bottom:5px}.profile-item b{display:block;color:var(--text);font-size:13px;overflow-wrap:anywhere}.date-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.date-tools input{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}.empty,.error{background:var(--panel);border:1px dashed var(--line);border-radius:15px;padding:35px;text-align:center;color:var(--muted);grid-column:1/-1}.footer{border-top:1px solid var(--line);margin-top:30px;padding:20px 0;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#authModal>div{background:var(--panel)!important;border-color:var(--line)!important;color:var(--text)}#authModal input{background:var(--bg)!important;color:var(--text)!important;border-color:var(--line)!important}
 @media(max-width:680px){.shell{padding:16px}.header-links{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}.header-links a,.header-links span{display:none}.hero{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.refresh{margin-left:0}.brand strong{font-size:20px}}
+body{background:radial-gradient(circle at 10% -10%,rgba(40,125,255,.25),transparent 34%),radial-gradient(circle at 92% 18%,rgba(34,211,138,.12),transparent 30%),var(--bg)}
+.shell{max-width:1280px}
+header{position:sticky;top:0;z-index:30;margin:-24px -24px 0;padding:18px 24px;background:rgba(7,19,41,.82);backdrop-filter:blur(18px);border-bottom:1px solid rgba(68,111,168,.38)}
+.mark{width:52px;height:52px;border-radius:16px;background:linear-gradient(145deg,#2877ff,#20d6a8);box-shadow:0 12px 34px rgba(40,119,255,.28)}
+.brand strong{font-size:25px}.brand small{letter-spacing:1.6px}
+.hero{margin:0 -24px;padding:42px 24px 28px;background:linear-gradient(115deg,rgba(28,78,166,.24),transparent 58%),radial-gradient(circle at 85% 15%,rgba(40,200,255,.15),transparent 34%)}
+.hero h1{font-size:clamp(34px,5vw,52px);letter-spacing:-1.7px}.hero p{font-size:15px;line-height:1.65}
+.live-pill{padding:10px 15px;border-radius:12px;background:rgba(12,51,47,.88);box-shadow:0 10px 26px rgba(34,211,138,.12)}
+.stats{gap:14px}.stat{position:relative;overflow:hidden;border-radius:18px;padding:18px;background:linear-gradient(145deg,rgba(16,38,75,.96),rgba(13,29,57,.96))}
+.stat:after{content:"";position:absolute;right:-24px;top:-30px;width:90px;height:90px;border-radius:50%;background:rgba(40,200,255,.09)}
+.stat b{font-size:30px}
+.tabs button,.refresh{border-radius:12px}.tabs button.active{box-shadow:0 8px 22px rgba(40,119,255,.22)}
+.search{border-radius:12px;padding:11px 14px}
+.grid{gap:16px}.match{border-radius:20px;padding:19px;background:linear-gradient(145deg,rgba(16,38,75,.97),rgba(13,29,57,.97));border-color:rgba(61,104,160,.55)}
+.match:hover{box-shadow:0 22px 48px rgba(25,100,200,.18)}
+.team img{width:38px;height:38px}.score{font-size:28px}.match-top,.match-bottom{font-size:12px}
+.card{border-radius:20px!important}
+.footer{margin-top:42px;padding:24px 0}
+@media(max-width:680px){header{margin:-16px -16px 0;padding:14px 16px}.hero{margin:0 -16px;padding:34px 16px 24px}.hero h1{font-size:34px}.header-links a,.header-links span{display:none}.stats{gap:10px}.stat{padding:15px}.stat b{font-size:25px}}
 </style>
 </head>
 <body><div class="shell">
@@ -3589,15 +3746,33 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
    return {...m,homeName,awayName,homeLogo:m.home_logo||m.homeLogo||h.logo||h.image||'',awayLogo:m.away_logo||m.awayLogo||a.logo||a.image||'',homeScore:m.home_score??m.homeScore??score.home??score.home_score??null,awayScore:m.away_score??m.awayScore??score.away??score.away_score??null,statusText:status||'Scheduled',isLive:live,isFinished:finished,isUpcoming:!live&&!finished,league:typeof comp==='string'?comp:(comp.name||comp.title||m.competition_name||'Competition'),matchId:m.providerMatchId||m.match_id||m.matchId||m.id||m.url||'',matchSlug:m.providerMatchSlug||m.slug||m.match_slug||'',competitionSlug:comp.slug||m.competition_slug||m.league_slug||m.competitionSlug||'',homeSlug:h.slug||m.home_slug||m.homeSlug||m.home_team_slug||'',awaySlug:a.slug||m.away_slug||m.awaySlug||m.away_team_slug||'',date:m.time||m.date||m.kickoff||m.kickoff_time||m.start_time||''};
  };
  const api=async(path)=>{
-   const r=await fetch('/app/sports/data/'+path,{headers:{Accept:'application/json'},cache:'no-store'});
-   const d=await r.json().catch(()=>({}));
-   if(!r.ok){
-     const error=new Error(d.message||d.error||('Sports API HTTP '+r.status));
-     error.attempted=d.attemptedProviders||[];
-     error.failures=d.failures||[];
-     throw error;
+   let lastError=null;
+   for(let attempt=0;attempt<3;attempt++){
+     try{
+       const controller=new AbortController();
+       const timer=setTimeout(()=>controller.abort(),12000);
+       let r;
+       try{
+         r=await fetch('/app/sports/data/'+path,{headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
+       }finally{
+         clearTimeout(timer);
+       }
+       const d=await r.json().catch(()=>({}));
+       if(r.ok)return d;
+       const retryable=r.status===429||r.status===502||r.status===503||r.status===504;
+       const error=new Error(d.message||d.error||('Sports API HTTP '+r.status));
+       error.attempted=d.attemptedProviders||[];
+       error.failures=d.failures||[];
+       if(!retryable||attempt===2)throw error;
+       lastError=error;
+     }catch(error){
+       const networkError=error.name==='AbortError'||error.name==='TypeError'||error instanceof TypeError;
+       if(!networkError||attempt===2)throw error;
+       lastError=error;
+     }
+     await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
    }
-   return d;
+   throw lastError||new Error('Sports API request failed');
  };
  const safeImg=u=>{try{const x=new URL(u);return x.protocol==='https:'?x.href:''}catch(_){return ''}};
  function ensureExplorer(){
@@ -3667,14 +3842,25 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
      if(section==='match'||section==='statistics'){if(m.matchSlug)p=await api(sport+'/match?slug='+encodeURIComponent(m.matchSlug));else{const id=m.matchId||m.id;if(!id)throw new Error('The provider did not return a match id or slug.');p=await api(sport+'/match?id='+encodeURIComponent(id));}}
      else if(section==='tracker'){const id=m.matchId||m.id;if(!id)throw new Error('No match ID is available for tracker.');p=await api(sport+'/tracker?id='+encodeURIComponent(id));}
      else {const slug=section==='team-home'?m.homeSlug:m.awaySlug;if(!slug)throw new Error('Team slug is not available in this match record.');p=await api(sport+'/team?slug='+encodeURIComponent(slug)+'&limit=20');}
-     const payload=p.response??p;$('detailBody').innerHTML=section==='statistics'?renderObject(payload?.statistics||payload?.stats||payload?.match_statistics||payload):renderObject(payload);
+     const payload=p.response??p;
+     const mapping=p.providerMapping;
+     const source=mapping?.resolvedProvider||p.provider||p.source||'selected provider';
+     const sourceLabel='<div class="profile-item" style="margin-bottom:12px"><small>Data source</small><b>'+esc(source)+(mapping?.fallbackUsed?' · compatible provider fallback used':'')+'</b></div>';
+     const detail=section==='statistics'?renderObject(payload?.statistics||payload?.stats||payload?.match_statistics||payload):renderObject(payload);
+     $('detailBody').innerHTML=sourceLabel+detail;
    }catch(err){$('detailBody').innerHTML='<div class="error">'+esc(err.message)+'</div>';}
  }
  async function loadResource(name){
    const slug=name==='team'?$('teamSlug').value.trim():name==='player'?$('playerSlug').value.trim():$('competitionSlug').value.trim();
    if(!slug){$('resourceResult').innerHTML='<p class="error">Enter the relevant competition, team or player slug first.</p>';return;}
    $('resourceResult').innerHTML='<p>Loading '+esc(name)+'…</p>';
-   try{const p=await api(sport+'/'+name+'?slug='+encodeURIComponent(slug)+'&limit=30');$('resourceResult').innerHTML=renderObject(p.response??p);}
+   try{
+     const p=await api(sport+'/'+name+'?slug='+encodeURIComponent(slug)+'&limit=30');
+     const mapping=p.providerMapping;
+     const source=mapping?.resolvedProvider||p.provider||p.source||'selected provider';
+     const fallback=mapping?.fallbackUsed?' · compatible provider fallback used':'';
+     $('resourceResult').innerHTML='<div class="profile-item" style="margin-bottom:12px"><small>Data source</small><b>'+esc(source)+esc(fallback)+'</b></div>'+renderObject(p.response??p);
+   }
    catch(err){$('resourceResult').innerHTML='<p class="error">'+esc(err.message)+'</p>';}
  }
  async function init(){
