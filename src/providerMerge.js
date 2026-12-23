@@ -18,12 +18,19 @@ function mergeObjects(primary, secondary) {
 }
 function normalizeTeamName(value) {
   return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/\b(fc|afc|cf|sc|ac|club|football|soccer)\b/g, '')
+    .replace(/\b(fc|afc|cf|sc|ac|fk|sk|bk|cp|cd|ud|sd|ca|sv|fsv|tsg|vfl|vfb|rb|bsc|rsc|kv|club|football|soccer)\b/g, '')
+    .replace(/\butd\b/g, 'united')
+    .replace(/\bst\b/g, 'saint')
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 function similarity(a, b) {
   if (a === b) return 1;
   if (!a || !b) return 0;
+  const shorter = a.length <= b.length ? a : b;
+  const longer = a.length <= b.length ? b : a;
+  if (shorter.length >= 4 && (longer.startsWith(`${shorter} `) || longer.endsWith(` ${shorter}`))) {
+    return 0.9;
+  }
   const aa = new Set(a.split(' ')), bb = new Set(b.split(' '));
   const intersection = [...aa].filter(x => bb.has(x)).length;
   return (2 * intersection) / (aa.size + bb.size);
