@@ -98,6 +98,20 @@ function normalizeMatch(match) {
     ? competition
     : String(competition.name || competition.title || competition.shortName || '');
 
+  const rawElapsed = match.elapsed ?? match.minute ?? match.time_elapsed ??
+    fixture.elapsed ?? statusObject.elapsed ?? statusObject.minute ??
+    match.clock?.minute ?? match.clock?.displayValue ?? null;
+  let elapsed = null;
+  if (typeof rawElapsed === 'number' && Number.isFinite(rawElapsed)) {
+    elapsed = Math.max(0, Math.floor(rawElapsed));
+  } else if (typeof rawElapsed === 'string') {
+    const m = rawElapsed.match(/(\d+)/);
+    if (m) elapsed = parseInt(m[1], 10);
+  }
+  const displayClock = typeof rawElapsed === 'string' && rawElapsed.trim()
+    ? rawElapsed.trim().replace(/'$/, '')
+    : (elapsed != null ? String(elapsed) : null);
+
   return {
     id: providerFixtureId,
     providerMatchId: (match.id ?? match.match_id ?? fixture.id) == null ? null : String(match.id ?? match.match_id ?? fixture.id),
@@ -108,6 +122,8 @@ function normalizeMatch(match) {
     date: new Date(date).toISOString(),
     statusShort: statusText,
     statusState: rawStatus,
+    elapsed,
+    displayClock,
     isLive,
     isFinished,
     isUpcoming,
