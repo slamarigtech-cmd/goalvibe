@@ -42,12 +42,35 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px
 .pill.off{background:#3c1220;color:#ffb4c2;border:1px solid #8a243d}
 .hidden{display:none!important}
 .row-flex{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.shell{max-width:1280px;padding:28px}
+body{background:radial-gradient(circle at 12% 0%,rgba(40,125,255,.24),transparent 34%),radial-gradient(circle at 92% 12%,rgba(34,211,138,.12),transparent 28%),#071329}
+header{position:sticky;top:0;z-index:20;margin:-28px -28px 26px;padding:18px 28px;background:rgba(7,19,41,.86);backdrop-filter:blur(18px);border-bottom:1px solid rgba(68,111,168,.35)}
+.brand-mark{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#2877ff,#20d6a8);box-shadow:0 10px 30px rgba(40,119,255,.28);font-size:22px}
+.brand strong{font-size:25px}.brand small{letter-spacing:1.6px}
+.nav .btn{border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+.login-wrap{max-width:470px;margin:85px auto;padding:30px}
+.login-wrap h2{font-size:28px}
+.card{background:linear-gradient(145deg,rgba(16,38,75,.96),rgba(13,29,57,.96));border-color:rgba(61,104,160,.55);border-radius:20px;box-shadow:0 22px 55px rgba(0,0,0,.22)}
+.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.stat{position:relative;overflow:hidden;border-radius:16px;padding:18px;background:linear-gradient(145deg,#10264b,#0b1b36)}
+.stat:after{content:"";position:absolute;right:-22px;top:-28px;width:80px;height:80px;border-radius:50%;background:rgba(40,200,255,.10)}
+.stat b{font-size:28px}.stat span{letter-spacing:1.3px}
+.field input,.field select{background:#08162d;border-color:#274a78;border-radius:12px;padding:12px 14px}
+.btn{border-radius:12px;padding:10px 17px}
+table{background:rgba(5,15,32,.28);border-radius:14px;overflow:hidden}
+th{background:rgba(40,119,255,.08);padding:13px 14px}
+td{padding:13px 14px}
+.dash-hero{margin-top:22px;padding:26px;border-radius:22px;background:linear-gradient(120deg,#1749a8,#10264b 58%,#0a1831);border:1px solid rgba(82,142,226,.42);box-shadow:0 22px 55px rgba(0,0,0,.24)}
+.dash-hero h1{font-size:30px;margin:5px 0 7px}.dash-hero p{margin:0;color:#bcd1ef;max-width:720px}
+.section-kicker{color:#67dcff;font-size:11px;font-weight:900;letter-spacing:1.6px;text-transform:uppercase}
+@media(max-width:760px){.shell{padding:16px}header{margin:-16px -16px 18px;padding:14px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nav{gap:7px}.nav a{display:none}.dash-hero h1{font-size:24px}}
 </style>
 </head>
 <body>
 <div class="shell">
   <header>
     <div class="brand">
+      <div class="brand-mark">⚽</div>
       <div><strong>Goal<span>Vibe</span> Admin</strong><small>Backend Control Panel</small></div>
     </div>
     <nav class="nav">
@@ -80,6 +103,11 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px
   </section>
 
   <section id="dashView" class="hidden">
+    <div class="dash-hero">
+      <div class="section-kicker">Premium control centre</div>
+      <h1>Live sports operations</h1>
+      <p>Monitor provider health, switch data sources and manage the GoalVibe live-score platform from one focused dashboard.</p>
+    </div>
     <div class="grid">
       <div class="stat"><b id="stHealth">--</b><span>API Status</span></div>
       <div class="stat"><b id="stPrimary">--</b><span>Primary Provider</span></div>
