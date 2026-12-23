@@ -29,12 +29,11 @@ const CAPABILITIES = Object.freeze({
   allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
   'football-data':{sports:['football'],resources:['matches','match','standings','competitions','teams','scorers'],credentialRequired:true},
   thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},
-  worldcup26:{sports:['football'],resources:['matches'],resourcesBySport:{football:['matches']},credentialRequired:true,tournamentOnly:true},
   'free-football-api':{sports:['football'],resources:['matches','leagues'],resourcesBySport:{football:['matches','leagues']},credentialRequired:false,publicApi:true},
 });
 
 function capabilityCatalog() {
-  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb' ? true : id==='worldcup26'?Boolean(process.env.WORLDCUP26_TOKEN) : id==='free-football-api'?true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
+  return Object.entries(CAPABILITIES).map(([id,value])=>({id,...value,configured: id==='sportscore'||id==='espn'||id==='thesportsdb'||id==='free-football-api' ? true : id==='sportapi'?Boolean(process.env.SPORTAPI_KEY):id==='api-football'?Boolean(API_FOOTBALL_KEY):id==='highlightly'?Boolean(process.env.HIGHLIGHTLY_API_KEY):id==='allsportsapi'?Boolean(process.env.ALLSPORTS_API_KEY):Boolean(FOOTBALL_DATA_KEY)}));
 }
 function findSportScoreMatchReference(fixtures, requestedId) {
   const requested = String(requestedId || '');
@@ -228,10 +227,46 @@ async function getData(provider,sport,resource,params={}) {
     const routes={matches:'/eventsday.php',teams:'/lookupteam.php',players:'/lookupplayer.php',leagues:'/all_leagues.php'};
     const paramsByResource={matches:{d:params.date||new Date().toISOString().slice(0,10),s:'Soccer'},teams:{id:params.id},players:{id:params.id},leagues:{}};
     const response=await sportsDb.get(routes[resource],{params:paramsByResource[resource]});
+    if (resource === 'matches') {
+      const events = Array.isArray(response.data?.events) ? response.data.events : [];
+      return {
+        response: events.map((ev) => {
+          const homeScore = ev.intHomeScore != null && ev.intHomeScore !== '' ? Number(ev.intHomeScore) : null;
+          const awayScore = ev.intAwayScore != null && ev.intAwayScore !== '' ? Number(ev.intAwayScore) : null;
+          const statusRaw = String(ev.strStatus || '').trim();
+          const isFinished = /finished|ft|aet|pen/i.test(statusRaw);
+          const isLive = !isFinished && /live|in play|1h|2h|ht|half/i.test(statusRaw);
+          const dateStr = ev.dateEvent && ev.strTime ? `${ev.dateEvent}T${ev.strTime}Z` : (ev.strTimestamp || ev.dateEvent || new Date().toISOString());
+          return {
+            fixture: {
+              id: Number(ev.idEvent) || 0,
+              date: dateStr,
+              timestamp: Math.floor(Date.parse(dateStr) / 1000) || 0,
+              status: {
+                long: statusRaw || (isFinished ? 'Match Finished' : isLive ? 'In Play' : 'Not Started'),
+                short: isFinished ? 'FT' : isLive ? (statusRaw || 'LIVE') : 'NS',
+                elapsed: null,
+              },
+            },
+            league: {
+              id: Number(ev.idLeague) || 0,
+              name: ev.strLeague || 'Football',
+              country: ev.strCountry || '',
+              logo: ev.strLeagueBadge || '',
+            },
+            teams: {
+              home: { id: Number(ev.idHomeTeam) || 0, name: ev.strHomeTeam || '', logo: ev.strHomeTeamBadge || '' },
+              away: { id: Number(ev.idAwayTeam) || 0, name: ev.strAwayTeam || '', logo: ev.strAwayTeamBadge || '' },
+            },
+            goals: { home: homeScore, away: awayScore },
+            source: 'thesportsdb',
+          };
+        }),
+      };
+    }
     return response.data;
   }
   if(id==='highlightly'&&resource==='matches') return {response:await footballAdapters.getHighlightlyFixtures(params.date||new Date().toISOString().slice(0,10))};
-  if(id==='worldcup26'&&resource==='matches') return {response:await footballAdapters.getWorldCup26Fixtures()};
   if(id==='free-football-api'&&resource==='matches') return footballAdapters.getFreeFootballFixtures(params.date, { league:params.league });
   if(id==='free-football-api'&&resource==='leagues') return {response:await footballAdapters.getFreeFootballLeagues()};
   if(id==='allsportsapi'&&resource==='matches') {
