@@ -15,6 +15,23 @@ const client = axios.create({
   },
 });
 
+client.interceptors.response.use(undefined, async (error) => {
+  const attempt = error.config?.__goalvibeRetryAttempt || 0;
+  const status = error.response?.status;
+  const retryable = !error.response ||
+    status === 429 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504;
+  if (!retryable || attempt >= 2 || !error.config) throw error;
+
+  error.config.__goalvibeRetryAttempt = attempt + 1;
+  await new Promise((resolve) =>
+    setTimeout(resolve, 350 * (attempt + 1))
+  );
+  return client.request(error.config);
+});
+
 function valueFrom(value, keys) {
   if (value && typeof value === 'object') {
     for (const key of keys) {
@@ -82,10 +99,15 @@ function normalizeMatch(match) {
 
   const matchUrlRaw = match.url || match.match_url || match.matchUrl || null;
   let matchUrl = null;
+  let matchSlug = match.slug || match.match_slug || null;
   if (matchUrlRaw) {
-    try { matchUrl = new URL(matchUrlRaw, SPORT_SCORE_BASE_URL).toString(); } catch (_) { /* ignore invalid provider URL */ }
+    try {
+      matchUrl = new URL(matchUrlRaw, SPORT_SCORE_BASE_URL).toString();
+      const pathParts = new URL(matchUrl).pathname.split('/').filter(Boolean);
+      matchSlug = matchSlug || pathParts[pathParts.length - 1] || null;
+    } catch (_) { /* ignore invalid provider URL */ }
   }
-  const slug = match.slug || match.match_slug || match.id || match.match_id || fixture.id || null;
+  const slug = matchSlug || match.id || match.match_id || fixture.id || null;
   const providerKey = matchUrl || String(slug || `${homeName}-${awayName}-${date}`);
   const hash = crypto.createHash('sha1').update(providerKey).digest();
   const providerFixtureId = 100000000 + (hash.readUInt32BE(0) % 900000000);
@@ -98,7 +120,8 @@ function normalizeMatch(match) {
     ? competition
     : String(competition.name || competition.title || competition.shortName || '');
 
-  const rawElapsed = match.elapsed ?? match.minute ?? match.time_elapsed ??
+  const rawElapsed = match.elapsed ?? match.minute ?? match.live_minute ??
+    match.time_elapsed ??
     fixture.elapsed ?? statusObject.elapsed ?? statusObject.minute ??
     match.clock?.minute ?? match.clock?.displayValue ?? null;
   let elapsed = null;
@@ -115,7 +138,7 @@ function normalizeMatch(match) {
   return {
     id: providerFixtureId,
     providerMatchId: (match.id ?? match.match_id ?? fixture.id) == null ? null : String(match.id ?? match.match_id ?? fixture.id),
-    providerMatchSlug: (match.slug || match.match_slug) ? String(match.slug || match.match_slug) : null,
+    providerMatchSlug: matchSlug ? String(matchSlug) : null,
     sport: 'Football',
     league: leagueName || 'Football',
     name: `${homeName} vs ${awayName}`,
