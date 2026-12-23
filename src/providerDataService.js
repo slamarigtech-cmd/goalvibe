@@ -18,7 +18,8 @@ const footballData = axios.create({
   timeout:15000,
   headers:{'X-Auth-Token':FOOTBALL_DATA_KEY},
 });
-const sportsDb = axios.create({baseURL:'https://www.thesportsdb.com/api/v1/json/3',timeout:12000});
+const THESPORTSDB_KEY = process.env.THESPORTSDB_API_KEY || '123';
+const sportsDb = axios.create({baseURL:`https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_KEY}`,timeout:12000});
 
 const CAPABILITIES = Object.freeze({
   sportscore:{sports:['football','basketball','cricket','tennis'],resources:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker','leaders','team-leaders'],resourcesBySport:{football:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker'],basketball:['matches','match','events','lineups','statistics','team','standings','topscorers','player','leaders','team-leaders','bracket','tracker'],cricket:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker'],tennis:['matches','match','events','lineups','statistics','team','standings','topscorers','player','bracket','tracker']},credentialRequired:false},
