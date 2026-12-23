@@ -56,7 +56,7 @@ const authService = createAuthService();
 const PROTECTED_API_PREFIXES = [
   '/fixtures', '/teams', '/news', '/highlights', '/live-streams',
   '/predictions', '/polls', '/worldcup26', '/soccer', '/leagues',
-  '/players', '/sportscore', '/sportapi', '/sports',
+  '/players', '/recommendations', '/sportscore', '/sportapi', '/sports',
 ];
 
 // ─── API Keys ─────────────────────────────────────────────────────────────────
@@ -82,6 +82,7 @@ const TTL = {
   NEWS: 300,                 // 5 minutes
   HIGHLIGHTS: 3600 * 6,      // 6 hours
   PREDICTIONS: 3600 * 6,     // 6 hours; non-live predictions only
+  RECOMMENDATIONS: 60,       // 1 minute; trending fixtures change quickly
 };
 
 // ─── Axios clients ────────────────────────────────────────────────────────────
@@ -102,8 +103,9 @@ const apiFootballClient = axios.create({
 });
 const apiFootballFailover = installRateLimitFailover(apiFootballClient);
 
+const THESPORTSDB_API_KEY = process.env.THESPORTSDB_API_KEY || '123';
 const sportsDbClient = axios.create({
-  baseURL: 'https://www.thesportsdb.com/api/v1/json/3',
+  baseURL: `https://www.thesportsdb.com/api/v1/json/${THESPORTSDB_API_KEY}`,
   timeout: 15000,
 });
 
@@ -915,11 +917,12 @@ app.get('/health', async (req, res) => {
 
 app.get('/providers/status', async (req, res) => {
   const providerState = await providerConfig.getConfig();
+  const { capabilityCatalog } = require('./providerDataService');
   res.json({
-    providerPriority: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'worldcup26 (World Cup only)'],
+    providerPriority: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data.org', 'thesportsdb', 'free-football-api', 'worldcup26'],
     providerCategories: {
-      live_scores: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi'],
-      fixtures: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data.org', 'thesportsdb'],
+      live_scores: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'free-football-api', 'worldcup26'],
+      fixtures: ['sportscore.com', 'sportapi.ai', 'espn', 'api-football', 'highlightly', 'allsportsapi', 'football-data.org', 'thesportsdb', 'free-football-api', 'worldcup26'],
       standings: ['football-data.org', 'thesportsdb', 'api-football'],
       match_details: ['espn', 'api-football'],
       lineups: ['espn', 'api-football'],
@@ -930,6 +933,7 @@ app.get('/providers/status', async (req, res) => {
     },
     cache: { sharedRedisConfigured: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN), fallback: 'process-memory', staleIfError: true },
     providerRuntime: Object.fromEntries([...PROVIDER_COOLDOWNS.entries()].map(([name, until]) => [name, { coolingDown: until > Date.now(), retryAt: new Date(until).toISOString() }])),
+    capabilities: capabilityCatalog(),
     providerConfig: providerState,
     providers: {
       apiFootball: {
@@ -944,6 +948,48 @@ app.get('/providers/status', async (req, res) => {
       sportScore: { configured: !sportScoreModuleError, available: !sportScoreModuleError, error: sportScoreModuleError, role: 'primary_football_provider', baseUrl: sportScoreService.SPORT_SCORE_BASE_URL, attributionRequired: true },
       multiSport: { provider: 'ESPN', configured: true, supportedFeeds: MULTI_SPORT_FEEDS.length },
     },
+  });
+
+});
+
+app.get('/service-info.json', async (req, res) => {
+  const providerState = await providerConfig.getConfig();
+  const { capabilityCatalog } = require('./providerDataService');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({
+    name: 'GoalVibe Live Sports API',
+    version: '2',
+    baseUrl: process.env.PUBLIC_API_BASE_URL || 'https://goalvibe.onrender.com',
+    access: {
+      price: 'free',
+      apiKeyRequired: false,
+      rateLimited: true,
+    },
+    providerMode: providerState.mode,
+    selectedProviders: [providerState.primary, ...(providerState.backups || [])].filter(Boolean),
+    providers: capabilityCatalog(),
+    endpoints: {
+      health: '/health',
+      providerStatus: '/providers/status',
+      capabilities: '/sports/data/capabilities',
+      fixtures: '/fixtures/date/:date',
+      liveFixtures: '/fixtures/live',
+      matchStatistics: '/fixtures/:fixtureId/statistics',
+      matchLineups: '/fixtures/:fixtureId/lineups',
+      matchEvents: '/fixtures/:fixtureId/events',
+      matchH2H: '/fixtures/:fixtureId/h2h',
+      recommendations: '/recommendations/trending',
+      predictions: '/predictions/today',
+      teams: '/teams/:teamId',
+      teamSquad: '/teams/:teamId/squad',
+      teamFixtures: '/teams/:teamId/fixtures',
+      playerProfile: '/players/:playerId',
+    },
+    limitations: [
+      'Provider availability and freshness vary by selected source.',
+      'Missing provider data is not inferred.',
+      'Recommendations are informational and not betting advice.',
+    ],
   });
 });
 
@@ -1007,25 +1053,62 @@ async function preloadAllFixtures() {
 // Source: Open World Live Feed (Real-Time) → Football-Data.org → API-Football
 // ─────────────────────────────────────────────────────────────────────────────
 function normalizeSimpleFixture(event, provider) {
-  const home = event.homeName || '';
-  const away = event.awayName || '';
-  const date = event.date || '';
+  const home = event.homeName || event.home || '';
+  const away = event.awayName || event.away || '';
+  const date = event.date || event.time || event.kickoff || event.kickoff_time || '';
   if (!home || !away || !date || !Number.isFinite(Date.parse(date))) return null;
-  const status = String(event.statusShort || (event.isLive ? 'LIVE' : event.isFinished ? 'FT' : 'NS'));
-  const homeScore = event.homeScore == null ? null : Number(event.homeScore);
-  const awayScore = event.awayScore == null ? null : Number(event.awayScore);
+  const status = String(
+    event.statusShort || event.status_text ||
+    (event.isLive ? 'LIVE' : event.isFinished ? 'FT' : event.status || 'NS')
+  );
+  const statusKey = String(event.status || event.status_state || '').toLowerCase();
+  const isLive = Boolean(event.isLive) ||
+    /live|in.?play|in.?progress|playing/.test(statusKey);
+  const isFinished = Boolean(event.isFinished) ||
+    /finished|full.?time|completed|ft/.test(statusKey);
+  const isUpcoming = !isLive && !isFinished;
+  const homeScore = event.homeScore == null
+    ? (event.home_score == null ? null : Number(event.home_score))
+    : Number(event.homeScore);
+  const awayScore = event.awayScore == null
+    ? (event.away_score == null ? null : Number(event.away_score))
+    : Number(event.awayScore);
   const id = event.providerFixtureId || event.id || `${home}-${away}-${date}`;
-  const shortStatus = event.isFinished ? 'FT' : event.isLive ? 'LIVE' : (event.statusShort || 'NS');
+  const matchUrl = event.matchUrl || event.url || '';
+  let matchSlug = event.providerMatchSlug || event.matchSlug || event.slug || '';
+  if (!matchSlug && matchUrl) {
+    try {
+      const urlPath = new URL(matchUrl, 'https://sportscore.com').pathname;
+      const parts = urlPath.split('/').filter(Boolean);
+      matchSlug = parts[parts.length - 1] || '';
+    } catch (_) {}
+  }
+  const shortStatus = isFinished
+    ? 'FT'
+    : event.isLive
+      ? 'LIVE'
+      : (event.statusShort || event.status_text || event.status || 'NS');
   return {
     fixture: { id, date: new Date(date).toISOString(), timestamp: Math.floor(Date.parse(date) / 1000), timezone: 'UTC', referee: '', status: { short: shortStatus, long: status, elapsed: null } },
-    league: { id: 0, name: event.league || '', country: '', logo: '', flag: '', season: new Date(date).getUTCFullYear(), round: '' },
-    teams: { home: { id: 0, name: home, logo: event.homeLogo || '', winner: null }, away: { id: 0, name: away, logo: event.awayLogo || '', winner: null } },
+    league: { id: 0, name: event.league || event.competition || '', country: '', logo: '', flag: '', season: new Date(date).getUTCFullYear(), round: '' },
+    teams: {
+      home: { id: 0, name: home, logo: event.homeLogo || event.home_logo || '', winner: null },
+      away: { id: 0, name: away, logo: event.awayLogo || event.away_logo || '', winner: null },
+    },
     goals: { home: Number.isFinite(homeScore) ? homeScore : null, away: Number.isFinite(awayScore) ? awayScore : null },
-    score: { halftime: { home: null, away: null }, fulltime: { home: event.isFinished && Number.isFinite(homeScore) ? homeScore : null, away: event.isFinished && Number.isFinite(awayScore) ? awayScore : null } },
-    isLive: Boolean(event.isLive),
+    score: { halftime: { home: null, away: null }, fulltime: { home: isFinished && Number.isFinite(homeScore) ? homeScore : null, away: isFinished && Number.isFinite(awayScore) ? awayScore : null } },
+    isLive,
+    isFinished,
+    isUpcoming,
     source: provider,
     sources: [provider],
-    providerIds: { [provider]: String(id), ...(['sportscore','sportscore.com'].includes(provider) && event.providerMatchId ? { sportscore: String(event.providerMatchId) } : {}), ...(['sportscore','sportscore.com'].includes(provider) && event.providerMatchSlug ? { sportscoreSlug: String(event.providerMatchSlug) } : {}) },
+    providerIds: {
+      [provider]: String(id),
+      ...(['sportscore','sportscore.com'].includes(provider) && event.providerMatchId ? { sportscore: String(event.providerMatchId) } : {}),
+      ...(['sportscore','sportscore.com'].includes(provider) && matchSlug ? { sportscoreSlug: String(matchSlug) } : {}),
+      ...(['sportscore','sportscore.com'].includes(provider) && (event.homeSlug || event.home_slug) ? { sportscoreHomeSlug: String(event.homeSlug || event.home_slug) } : {}),
+      ...(['sportscore','sportscore.com'].includes(provider) && (event.awaySlug || event.away_slug) ? { sportscoreAwaySlug: String(event.awaySlug || event.away_slug) } : {}),
+    },
   };
 }
 
@@ -2134,10 +2217,12 @@ async function findMatch(fixtureId) {
 }
 
 async function getSportScoreMatchDetail(match) {
-  const providerId = match?.providerIds?.sportscore;
+  const providerId = match?.providerIds?.sportscore || match?.providerIds?.['sportscore.com'];
   const slug = match?.providerIds?.sportscoreSlug;
   if (!providerId && !slug) return null;
-  return sportScoreService.getMatch('football', providerId || slug, !providerId);
+  // SportScore's widget API accepts the match ID slug through the `id` parameter.
+  // The synthetic fixture ID is only used for GoalVibe routing and is not a widget ID.
+  return sportScoreService.getMatch('football', slug || providerId, false);
 }
 
 function sportScoreDetailList(payload, keys) {
@@ -2359,6 +2444,73 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// GET /fixtures/:fixtureId/h2h
+// Fixture-scoped H2H supports SportScore matches whose teams have no numeric IDs.
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/fixtures/:fixtureId/h2h', async (req, res) => {
+  const { fixtureId } = req.params;
+  const cacheKey = `h2h_fixture_${fixtureId}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ response: cached, source: 'cache' });
+
+  try {
+    const match = await findMatch(fixtureId);
+    if (!match) {
+      return res.status(404).json({
+        error: 'fixture_not_found',
+        message: 'The requested fixture could not be resolved.',
+      });
+    }
+
+    const source = String(match.source || '').toLowerCase();
+    if (source.includes('sportscore')) {
+      const homeSlug = match.providerIds?.sportscoreHomeSlug;
+      const awaySlug = match.providerIds?.sportscoreAwaySlug;
+      if (!homeSlug || !awaySlug) {
+        return res.status(503).json({
+          error: 'provider_unavailable',
+          message: 'Head-to-head team identifiers are unavailable.',
+        });
+      }
+
+      const teamData = await sportScoreService.getTeam('football', homeSlug, 30);
+      const matches = Array.isArray(teamData?.matches) ? teamData.matches : [];
+      const encounters = matches
+        .filter((item) =>
+          item?.home_slug === awaySlug ||
+          item?.away_slug === awaySlug ||
+          item?.home === match.teams?.away?.name ||
+          item?.away === match.teams?.away?.name
+        )
+        .map((item) => normalizeSimpleFixture(item, 'sportscore.com'))
+        .filter(Boolean)
+        .sort((a, b) => Date.parse(b.fixture.date) - Date.parse(a.fixture.date));
+
+      setCache(cacheKey, encounters, TTL.H2H);
+      return res.json({ response: encounters, source: 'sportscore', count: encounters.length });
+    }
+
+    const homeId = match.teams?.home?.id;
+    const awayId = match.teams?.away?.id;
+    if (!API_FOOTBALL_KEY || !homeId || !awayId) {
+      return res.status(503).json({
+        error: 'provider_unavailable',
+        message: 'Head-to-head provider is not configured.',
+      });
+    }
+    const r = await apiFootballClient.get('/fixtures/headtohead', {
+      params: { h2h: `${homeId}-${awayId}`, last: 10 },
+    });
+    const encounters = r.data?.response ?? [];
+    setCache(cacheKey, encounters, TTL.H2H);
+    return res.json({ response: encounters, source: 'api-football', count: encounters.length });
+  } catch (err) {
+    console.error('[h2h] Error:', err.message);
+    sendApiFootballFailure(res, err);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /fixtures/h2h/:homeId/:awayId
 // Returns full Head-to-Head history of meetings between the two clubs
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2527,6 +2679,129 @@ function findH2HMatches(homeId, awayId, homeName, awayName) {
     );
   });
 }
+
+// ─── Trending Match Recommendations ──────────────────────────────────────────
+// GET /recommendations/trending
+// Returns live and upcoming fixtures ranked by live status, coverage and
+// competition popularity. This is a recommendation feed, not a betting tip.
+app.get('/recommendations/trending', async (req, res) => {
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 10, 1), 20);
+  const cacheKey = `recommendations_trending_${limit}`;
+  const isRefresh = req.query.refresh === 'true' || req.query.fresh === 'true';
+  const cached = isRefresh ? null : getCached(cacheKey);
+  if (cached) {
+    return res.json({
+      response: cached,
+      source: 'cache',
+      count: cached.length,
+      disclaimer: 'Recommendations are for informational and entertainment use.',
+    });
+  }
+
+  try {
+    const providerState = await providerConfig.getConfig();
+    let rawMatches = [];
+
+    if (providerState.providers.sportscore?.enabled) {
+      const payload = await sportScoreService.getMatches('football', 50);
+      rawMatches = Array.isArray(payload?.matches)
+        ? payload.matches
+        : Array.isArray(payload?.data?.matches)
+          ? payload.data.matches
+          : Array.isArray(payload?.response)
+            ? payload.response
+            : [];
+    }
+
+    // Keep the endpoint useful if the primary provider changes or the widget
+    // temporarily returns no records.
+    if (rawMatches.length === 0) {
+      rawMatches = [...MATCH_LOOKUP.values()]
+        .filter((match) =>
+          String(match?.source || '').toLowerCase().includes('sportscore')
+        )
+        .map((match) => ({
+          home: match.teams?.home?.name,
+          away: match.teams?.away?.name,
+          time: match.fixture?.date,
+          status: match.isLive ? 'live' : match.fixture?.status?.short,
+          home_score: match.goals?.home,
+          away_score: match.goals?.away,
+          competition: match.league?.name,
+          home_slug: match.providerIds?.sportscoreHomeSlug,
+          away_slug: match.providerIds?.sportscoreAwaySlug,
+          url: match.providerIds?.sportscoreSlug
+            ? `/football/match/${match.providerIds.sportscoreSlug}`
+            : '',
+        }));
+    }
+
+    const now = Date.now();
+    const ranked = rawMatches
+      .map((raw) => {
+        const fixture = normalizeSimpleFixture(raw, 'sportscore.com');
+        if (!fixture || (!fixture.isLive && !fixture.isUpcoming)) return null;
+
+        const kickoff = Date.parse(fixture.fixture.date);
+        const hoursUntilKickoff = Math.max(0, (kickoff - now) / 3600000);
+        const coverage = raw.coverage_mlive === true;
+        const popularCompetition = raw.competition_popular === true;
+        let trendScore = 0;
+        let reason = 'Upcoming fixture';
+
+        if (fixture.isLive) {
+          trendScore += 1000;
+          reason = coverage ? 'Live match with live coverage' : 'Live now';
+        } else {
+          trendScore += 400;
+          trendScore += Math.max(0, 120 - hoursUntilKickoff * 2);
+        }
+        if (coverage) trendScore += 300;
+        if (popularCompetition) {
+          trendScore += 150;
+          if (!fixture.isLive) reason = 'Popular competition';
+        }
+
+        return {
+          ...fixture,
+          recommendation: {
+            trendScore,
+            reason,
+            live: fixture.isLive,
+            coverage,
+            popularCompetition,
+          },
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) =>
+        b.recommendation.trendScore - a.recommendation.trendScore ||
+        Date.parse(a.fixture.date) - Date.parse(b.fixture.date)
+      )
+      .slice(0, limit);
+
+    if (ranked.length === 0) {
+      return res.status(503).json({
+        error: 'recommendations_unavailable',
+        message: 'No trending fixtures are currently available.',
+      });
+    }
+
+    setCache(cacheKey, ranked, TTL.RECOMMENDATIONS);
+    return res.json({
+      response: ranked,
+      source: 'sportscore-trending',
+      count: ranked.length,
+      disclaimer: 'Recommendations are for informational and entertainment use.',
+    });
+  } catch (err) {
+    console.error('[recommendations/trending] Error:', err.message);
+    return res.status(502).json({
+      error: 'recommendation_provider_failure',
+      message: err.message,
+    });
+  }
+});
 
 // ─── AI Predictions Endpoints ─────────────────────────────────────────────────
 // GET /predictions/today
@@ -3633,6 +3908,7 @@ app.listen(PORT, () => {
   console.log(`   GET /highlights?team=                    ← NEW`);
   console.log(`   GET /predictions/today                   ← NEW (AI Match Forecasts)`);
   console.log(`   GET /predictions/:fixtureId              ← NEW (AI Match Forecasts)\n`);
+  console.log(`   GET /recommendations/trending            ← NEW (Trending Match Recommendations)\n`);
 
   // ── Keep-Alive Self-Ping ──
   const PING_URL = process.env.SELF_PING_URL || `http://localhost:${PORT}`;
