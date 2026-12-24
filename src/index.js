@@ -1051,7 +1051,7 @@ async function preloadAllFixtures() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /fixtures/live
-// Source: Open World Live Feed (Real-Time) → Football-Data.org → API-Football
+// Returns live fixtures from the configured primary provider only.
 // ─────────────────────────────────────────────────────────────────────────────
 function normalizeSimpleFixture(event, provider) {
   const home = event.homeName || event.home || '';
@@ -1093,6 +1093,13 @@ function normalizeSimpleFixture(event, provider) {
   const elapsedSeconds = clockParts
     ? (Number(clockParts[1]) * 60) + Number(clockParts[2])
     : (event.elapsed == null ? null : Number(event.elapsed) * 60);
+  const homeTeamId = Number(event.homeTeam?.id ?? event.home_team?.id ?? event.teams?.home?.id ?? event.homeTeamId ?? event.home_team_id) || 0;
+  const awayTeamId = Number(event.awayTeam?.id ?? event.away_team?.id ?? event.teams?.away?.id ?? event.awayTeamId ?? event.away_team_id) || 0;
+  const competition = event.competition && typeof event.competition === 'object'
+    ? event.competition
+    : event.league && typeof event.league === 'object'
+      ? event.league
+      : {};
   return {
     fixture: {
       id,
@@ -1107,10 +1114,19 @@ function normalizeSimpleFixture(event, provider) {
         elapsedSeconds,
       },
     },
-    league: { id: 0, name: event.league || event.competition || '', country: '', logo: '', flag: '', season: new Date(date).getUTCFullYear(), round: '' },
+    league: {
+      id: Number(event.leagueId ?? event.league_id ?? event.competitionId ?? competition.id) || 0,
+      name: event.leagueName || (typeof event.league === 'string' ? event.league : event.league?.name || '') || event.competitionName || (typeof event.competition === 'string' ? event.competition : event.competition?.name || ''),
+      slug: event.competitionSlug || event.leagueSlug || event.league_slug || competition.slug || '',
+      country: '',
+      logo: '',
+      flag: '',
+      season: new Date(date).getUTCFullYear(),
+      round: '',
+    },
     teams: {
-      home: { id: 0, name: home, logo: event.homeLogo || event.home_logo || '', winner: null },
-      away: { id: 0, name: away, logo: event.awayLogo || event.away_logo || '', winner: null },
+      home: { id: homeTeamId, name: typeof home === 'string' ? home : (home?.name || ''), logo: event.homeLogo || event.home_logo || '', winner: null },
+      away: { id: awayTeamId, name: typeof away === 'string' ? away : (away?.name || ''), logo: event.awayLogo || event.away_logo || '', winner: null },
     },
     goals: { home: Number.isFinite(homeScore) ? homeScore : null, away: Number.isFinite(awayScore) ? awayScore : null },
     score: { halftime: { home: null, away: null }, fulltime: { home: isFinished && Number.isFinite(homeScore) ? homeScore : null, away: isFinished && Number.isFinite(awayScore) ? awayScore : null } },
@@ -1129,72 +1145,9 @@ function normalizeSimpleFixture(event, provider) {
   };
 }
 
-function normalizeParticipantName(value) {
-  return String(value || '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function findMatchingEspnFixture(espnFixtures, sportScoreFixture) {
-  const targetDate = sportScoreFixture.fixture?.date?.slice(0, 10);
-  const home = normalizeParticipantName(sportScoreFixture.teams?.home?.name);
-  const away = normalizeParticipantName(sportScoreFixture.teams?.away?.name);
-  return espnFixtures.find((fixture) => {
-    if (fixture.fixture?.date?.slice(0, 10) !== targetDate) return false;
-    const fixtureHome = normalizeParticipantName(fixture.teams?.home?.name);
-    const fixtureAway = normalizeParticipantName(fixture.teams?.away?.name);
-    return (fixtureHome === home && fixtureAway === away) ||
-      (fixtureHome === away && fixtureAway === home);
-  }) || null;
-}
-
-async function enrichSportScoreFixtures(fixtures) {
-  if (!Array.isArray(fixtures) || fixtures.length === 0) return fixtures;
-  const selectedProviders = await providerConfig.getConfig();
-  if (!selectedProviders.providers.espn?.enabled) return fixtures;
-  const dates = [...new Set(fixtures.map((fixture) => fixture.fixture?.date?.slice(0, 10)).filter(Boolean))];
-  const espnByDate = new Map();
-  await Promise.all(dates.map(async (date) => {
-    try {
-      espnByDate.set(date, await espnService.getFixturesByDate(date));
-    } catch (_) {
-      espnByDate.set(date, []);
-    }
-  }));
-
-  return fixtures.map((fixture) => {
-    const date = fixture.fixture?.date?.slice(0, 10);
-    const espn = findMatchingEspnFixture(espnByDate.get(date) || [], fixture);
-    if (!espn) return fixture;
-    return {
-      ...fixture,
-      fixture: { ...fixture.fixture, referee: espn.fixture?.referee || fixture.fixture?.referee || '' },
-      league: {
-        ...fixture.league,
-        id: espn.league?.id || fixture.league?.id || 0,
-        name: espn.league?.name || fixture.league?.name || '',
-        country: espn.league?.country || fixture.league?.country || '',
-        logo: espn.league?.logo || fixture.league?.logo || '',
-      },
-      teams: {
-        home: { ...fixture.teams?.home, id: espn.teams?.home?.id || fixture.teams?.home?.id || 0 },
-        away: { ...fixture.teams?.away, id: espn.teams?.away?.id || fixture.teams?.away?.id || 0 },
-      },
-      providerIds: {
-        ...(fixture.providerIds || {}),
-        espn: String(espn.fixture?.id),
-      },
-    };
-  });
-}
-
 app.get('/fixtures/live', async (req, res) => {
   const providerState = await providerConfig.getConfig();
-  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
-  const cacheKey = `goalvibe:live:football:v3:${providerOrderKey}`;
+  const cacheKey = `goalvibe:live:football:v4:${providerState.primary}`;
   const cached = getCached(cacheKey) || await sharedCache.get(cacheKey);
   if (cached?.response?.length) {
     for (const fixture of cached.response) {
@@ -1202,12 +1155,12 @@ app.get('/fixtures/live', async (req, res) => {
         MATCH_LOOKUP.set(Number(fixture.fixture.id), fixture);
       }
     }
-    return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || ['cache'], source: 'cache', cacheAgeSeconds: 0 });
+    return res.json({ response: cached.response, count: cached.response.length, sources: cached.sources || [providerState.primary], source: 'cache', provider: providerState.primary, selectedProvider: providerState.primary, cacheAgeSeconds: 0 });
   }
 
   const today = new Date().toISOString().slice(0, 10);
   const candidates = [
-    { name: 'sportscore.com', id: 'sportscore', enabled: providerState.providers.sportscore?.enabled !== false, fetch: async () => enrichSportScoreFixtures(
+    { name: 'sportscore.com', id: 'sportscore', enabled: providerState.providers.sportscore?.enabled !== false, fetch: async () => (
       (await sportScoreService.getLiveFootballMatches())
         .map((m) => normalizeSimpleFixture(m, 'sportscore.com'))
         .filter(Boolean)
@@ -1243,8 +1196,8 @@ app.get('/fixtures/live', async (req, res) => {
   const { results, tried } = await sharedCache.singleFlight(`${cacheKey}:refresh`, async () => {
     const results = [];
     const tried = [];
-    const hasBackups = Array.isArray(providerState.backups) && providerState.backups.length > 0;
     for (const provider of candidates) {
+      if (provider.id !== providerState.primary) continue;
       if (provider.enabled === false) continue;
       const cooldownUntil = PROVIDER_COOLDOWNS.get(provider.name) || 0;
       if (cooldownUntil > Date.now()) {
@@ -1257,9 +1210,7 @@ app.get('/fixtures/live', async (req, res) => {
         if (Array.isArray(items) && items.length) {
           PROVIDER_COOLDOWNS.delete(provider.name);
           results.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
-          if (!hasBackups) {
-            break;
-          }
+          break;
         }
       } catch (error) {
         const status = error.response?.status;
@@ -1306,25 +1257,27 @@ app.get('/fixtures/live', async (req, res) => {
     count: merged.length,
     sources,
     source: 'live-provider',
-    providerPriority: ['sportscore.com', 'sportapi.ai', 'espn',  'api-football', 'highlightly', 'allsportsapi'],
-    failover: { enabled: true, providersTried: tried, selected: sources[0] || null },
+    selectedProvider: providerState.primary,
+    failover: { enabled: false, providersTried: tried, selected: sources[0] || null },
     cache: { ttlSeconds: 15, staleFallbackSeconds: 300 },
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /fixtures/date/:date   (yyyy-MM-dd)
-// Source: Open World Feed (Full Day) → Season Cache → TSDB → API-Football
+// Returns dated fixtures from the configured primary provider only.
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/date/:date', async (req, res) => {
   const { date } = req.params;
   const providerState = await providerConfig.getConfig();
-  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
-  const cacheKey = `fixtures_${date}_${providerOrderKey}`;
+  const cacheKey = `fixtures_primary_${date}_${providerState.primary}`;
   const cached = getCached(cacheKey) || await sharedCache.get(`goalvibe:legacy:${cacheKey}`);
   if (cached?.response?.length || Array.isArray(cached) && cached.length) {
     const response = Array.isArray(cached) ? cached : cached.response;
-    return res.json({ response, count:response.length, source:'cache', cache:'hit' });
+    for (const fixture of response) {
+      if (fixture.fixture?.id) MATCH_LOOKUP.set(Number(fixture.fixture.id), fixture);
+    }
+    return res.json({ response, count:response.length, source:'cache', provider:providerState.primary, selectedProvider:providerState.primary, cache:'hit' });
   }
 
   const candidates = [
@@ -1334,9 +1287,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       enabled: providerState.providers.sportscore?.enabled !== false,
       fetch: async () => {
         const matched = await sportScoreService.getFootballFixtures(date, undefined, 100);
-        return enrichSportScoreFixtures(
-          matched.map(m => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean)
-        );
+        return matched.map(m => normalizeSimpleFixture(m, 'sportscore.com')).filter(Boolean);
       }
     },
     {
@@ -1345,9 +1296,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       enabled: providerState.providers.sportapi?.enabled !== false && Boolean(process.env.SPORTAPI_KEY),
       fetch: async () => {
         const matches = await sportApiService.getFixturesByDate(date);
-        return enrichSportScoreFixtures(
-          matches.map(m => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean)
-        );
+        return matches.map(m => normalizeSimpleFixture(m, 'sportapi.ai')).filter(Boolean);
       }
     },
     {
@@ -1422,11 +1371,13 @@ app.get('/fixtures/date/:date', async (req, res) => {
   try {
     const allResults = [];
     for (const provider of candidates) {
+      if (provider.id !== providerState.primary) continue;
       if (provider.enabled === false) continue;
       try {
         const items = await provider.fetch();
         if (Array.isArray(items) && items.length > 0) {
           allResults.push(items.map((item) => item.source ? item : { ...item, source: provider.name, sources: [provider.name] }));
+          break;
         }
       } catch (e) {
         console.warn(`[date] Provider ${provider.name} failed for ${date}:`, e.message);
@@ -1438,7 +1389,7 @@ app.get('/fixtures/date/:date', async (req, res) => {
       if (f.fixture?.id) MATCH_LOOKUP.set(Number(f.fixture.id), f);
     }
     setCache(cacheKey, merged, TTL.FIXTURES);
-    return res.json({ response: merged, source: merged.length ? 'multi-provider-merged' : 'empty', count: merged.length });
+    return res.json({ response: merged, source: merged.length ? providerState.primary : 'empty', selectedProvider: providerState.primary, count: merged.length });
   } catch (err) {
     console.error('[date] Error:', err.message);
     sendApiFootballFailure(res, err);
@@ -2174,18 +2125,23 @@ app.get('/live-streams', async (req, res) => {
 async function findMatch(fixtureId) {
   const numId = Number(fixtureId);
   const selected = await providerConfig.getConfig();
+  const primary = selected.primary;
   const cachedMatch = MATCH_LOOKUP.get(numId);
   if (cachedMatch) {
     const source = String(cachedMatch.source || cachedMatch.provider || '').toLowerCase();
-    const allowed = [selected.primary, ...(selected.backups || [])].filter(Boolean)
-      .some(id => source.includes(id) || Object.prototype.hasOwnProperty.call(cachedMatch.providerIds || {}, id));
+    const aliases = {
+      sportscore: ['sportscore.com'],
+      sportapi: ['sportapi.ai'],
+    };
+    const allowed = primary && (
+      source.includes(primary) ||
+      (aliases[primary] || []).some(alias => source.includes(alias)) ||
+      Object.prototype.hasOwnProperty.call(cachedMatch.providerIds || {}, primary)
+    );
     if (allowed) return cachedMatch;
   }
 
-  // GoalVibe uses a synthetic numeric fixture ID for SportScore matches.
-  // Resolve it against the dated fixtures endpoint (which includes upcoming and
-  // completed events), then retain SportScore's real match ID/slug for details.
-  if (selected.providers.sportscore?.enabled) {
+  if (primary === 'sportscore') {
   const baseDate = new Date().toISOString().slice(0, 10);
   const fixtureDates = [baseDate];
   for (const offset of [-1, 1]) {
@@ -2199,9 +2155,8 @@ async function findMatch(fixtureId) {
       const match = sportScoreMatches.find((item) => Number(item.providerFixtureId || item.id) === numId);
       if (match) {
         const normalized = normalizeSimpleFixture(match, 'sportscore.com');
-        const [enriched] = await enrichSportScoreFixtures([normalized]);
-        MATCH_LOOKUP.set(numId, enriched);
-        return enriched;
+        MATCH_LOOKUP.set(numId, normalized);
+        return normalized;
       }
     } catch (error) {
       console.warn(`[match] SportScore fixture lookup failed for ${date}:`, error.message);
@@ -2209,8 +2164,7 @@ async function findMatch(fixtureId) {
   }
   }
 
-  // Try ESPN only when it is selected as primary or backup.
-  if (selected.providers.espn?.enabled) {
+  if (primary === 'espn') {
     try {
       const summary = await espnService.getMatchSummary(fixtureId);
       if (summary && summary.header) {
@@ -2225,8 +2179,7 @@ async function findMatch(fixtureId) {
     } catch (_) { }
   }
 
-  // Football-Data is eligible only when explicitly selected.
-  if (selected.providers['football-data']?.enabled) {
+  if (primary === 'football-data') {
     try {
       const r = await footballDataClient.get(`/matches/${fixtureId}`);
       if (r.data) return normalizeFDFixture(r.data);
@@ -2238,184 +2191,90 @@ async function findMatch(fixtureId) {
   return null;
 }
 
-async function resolveEspnProviderFixtureId(match, fallbackId) {
-  if (match?.providerIds?.espn) return match.providerIds.espn;
-  if (!match?.fixture?.date) return fallbackId;
-  try {
-    const date = match.fixture.date.slice(0, 10);
-    const espnFixtures = await espnService.getFixturesByDate(date);
-    const resolved = findMatchingEspnFixture(espnFixtures, match);
-    return resolved?.fixture?.id || fallbackId;
-  } catch (_) {
-    return fallbackId;
-  }
-
-  async function resolveApiFootballFixtureId(match, fallbackId) {
-    if (!match?.fixture?.date) return fallbackId;
-    try {
-      const date = match.fixture.date.slice(0, 10);
-      const response = await apiFootballClient.get('/fixtures', { params: { date } });
-      const candidates = response.data?.response || [];
-      const home = normalizeParticipantName(match.teams?.home?.name);
-      const away = normalizeParticipantName(match.teams?.away?.name);
-      const found = candidates.find((item) => {
-        const itemHome = normalizeParticipantName(item.teams?.home?.name);
-        const itemAway = normalizeParticipantName(item.teams?.away?.name);
-        return (itemHome === home && itemAway === away) ||
-          (itemHome === away && itemAway === home);
-      });
-      return found?.fixture?.id || fallbackId;
-    } catch (_) {
-      return fallbackId;
-    }
-  }
-}
-
-async function getSportScoreMatchDetail(match) {
-  const providerId = match?.providerIds?.sportscore || match?.providerIds?.['sportscore.com'];
-  const slug = match?.providerIds?.sportscoreSlug;
-  if (!providerId && !slug) return null;
-  // SportScore's widget API accepts the match ID slug through the `id` parameter.
-  // The synthetic fixture ID is only used for GoalVibe routing and is not a widget ID.
-  return sportScoreService.getMatch('football', slug || providerId, false);
-}
-
-function sportScoreDetailList(payload, keys) {
-  const roots = [payload, payload?.match, payload?.data, payload?.response].filter(Boolean);
-  for (const root of roots) {
-    for (const key of keys) {
-      const value = root?.[key];
-      if (Array.isArray(value) && value.length) return value;
-      if (value && typeof value === 'object') {
-        if (Array.isArray(value.response)) return value.response;
-        if (Array.isArray(value.items)) return value.items;
-      }
-    }
-  }
-  return [];
-}
-
 app.get('/fixtures/:fixtureId', async (req, res) => {
   const { fixtureId } = req.params;
   const cachedMatch = await findMatch(fixtureId);
-  if (cachedMatch) return res.json({ response: cachedMatch, source: 'match-lookup' });
   const selected = await providerConfig.getConfig();
-  if (!selected.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
-    return res.status(503).json({ error:'provider_unavailable', message:'The selected provider set could not resolve this match detail.' });
-  }
+  const provider = selected.primary;
+  if (cachedMatch) return res.json({ response: cachedMatch, source: provider, provider });
   try {
-    const result = await apiFootballClient.get('/fixtures', { params: { id: fixtureId } });
-    const match = result.data?.response?.[0];
-    if (!match) return res.status(404).json({ error: 'fixture_not_found', fixtureId });
-    MATCH_LOOKUP.set(Number(match.fixture.id), match);
-    return res.json({ response: match, source: 'api-football' });
+    const result = await getData(provider, 'football', 'match', { id: fixtureId });
+    const response = result?.response ?? result?.data ?? result;
+    if (!response || (Array.isArray(response) && response.length === 0)) {
+      return res.status(404).json({
+        error: 'fixture_not_found',
+        message: `The selected primary provider "${provider}" returned no match detail.`,
+        fixtureId,
+        provider,
+      });
+    }
+    return res.json({ response, source: provider, provider });
   } catch (err) {
-    return sendApiFootballFailure(res, err);
+    return sendPrimaryFixtureResourceFailure(res, provider, 'match details', err);
   }
 });
+
+async function getPrimaryFixtureResource(providerState, resource, fixtureId, match) {
+  const provider = providerState.primary;
+  if (!provider) {
+    throw Object.assign(new Error('No primary sports provider is selected.'), {
+      code: 'NO_PROVIDER_SELECTED',
+    });
+  }
+  const providerId = provider === 'sportscore'
+    ? match?.providerIds?.sportscore || fixtureId
+    : provider === 'espn'
+      ? match?.providerIds?.espn || fixtureId
+      : match?.providerIds?.[provider] || fixtureId;
+  const result = await getData(provider, 'football', resource, {
+    id: providerId,
+    slug: match?.providerIds?.sportscoreSlug,
+    date: match?.fixture?.date?.slice(0, 10),
+    league: match?.league?.id || undefined,
+  });
+  const response = result?.response ?? result?.data ?? result;
+  if (provider === 'api-football' && resource === 'statistics' && Array.isArray(response)) {
+    return response.flatMap((entry) =>
+      (Array.isArray(entry.statistics) ? entry.statistics : [])
+        .filter((stat) => stat.type && stat.value != null)
+        .map((stat) => ({
+          team: entry.team,
+          type: stat.type,
+          value: stat.value,
+        })),
+    );
+  }
+  return response;
+}
+
+function sendPrimaryFixtureResourceFailure(res, provider, resource, error) {
+  const unsupported = error.code === 'UNSUPPORTED_CAPABILITY';
+  return res.status(unsupported ? 422 : error.code === 'NO_PROVIDER_SELECTED' ? 503 : 502).json({
+    error: error.code || 'PRIMARY_PROVIDER_FAILURE',
+    message: error.message || `The selected primary provider "${provider}" could not return ${resource}.`,
+    provider,
+    source: provider,
+    response: [],
+  });
+}
 
 app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
   const { fixtureId } = req.params;
   const providerState = await providerConfig.getConfig();
-  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
-  const cacheKey = `stats_${fixtureId}_${providerOrderKey}`;
+  const provider = providerState.primary;
+  const cacheKey = `primary_stats_${fixtureId}_${provider}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached, source: provider, provider });
 
   try {
-    let match = null;
-    try { match = await findMatch(fixtureId); } catch (_) {}
-    const providerFixtureId = await resolveEspnProviderFixtureId(match, fixtureId);
-    const sportScoreReference =
-      match?.providerIds?.sportscoreSlug ||
-      match?.providerIds?.sportscore ||
-      fixtureId;
-    try {
-      const compatibleStats = await getData('sportscore', 'football', 'statistics', {
-        id: sportScoreReference,
-        slug: match?.providerIds?.sportscoreSlug || undefined,
-        date: match?.fixture?.date?.slice(0, 10),
-      });
-      const rows = compatibleStats?.response;
-      if (Array.isArray(rows) && rows.length) {
-        setCache(cacheKey, rows, TTL.STATS);
-        return res.json({ response:rows, source:'sportscore-compatible-fallback' });
-      }
-    } catch (e) {
-      console.warn(`[stats] SportScore compatibility fallback failed for ${fixtureId}:`, e.message);
-    }
-    // SportScore's stable match ID is different from GoalVibe's synthetic numeric fixture ID.
-    // Resolve and request the original provider match before querying unrelated provider IDs.
-    if (match && providerState.providers.sportscore?.enabled) {
-    try {
-      const detail = await getSportScoreMatchDetail(match);
-      const sportScoreStats = sportScoreDetailList(detail, ['statistics','stats','team_statistics','teamStats']);
-      if (sportScoreStats.length) {
-        setCache(cacheKey, sportScoreStats, TTL.STATS);
-        return res.json({ response:sportScoreStats, source:'sportscore', provider:'sportscore' });
-      }
-    } catch (e) {
-      console.warn(`[stats] SportScore detail failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // 1. Try real ESPN boxscore statistics first
-    if (providerState.providers.espn?.enabled) {
-    try {
-      const summary = await espnService.getMatchSummary(providerFixtureId);
-      if (summary) {
-        const realStats = espnService.extractStatistics(summary);
-        if (realStats && realStats.length > 0) {
-          setCache(cacheKey, realStats, TTL.STATS);
-          return res.json({ response: realStats, source: 'open-live-boxscore' });
-        }
-      }
-    } catch (e) {
-      console.warn(`[stats] ESPN summary stats failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // Compatibility fallback: ESPN and API-Football remain usable even when
-    // they are not the configured primary or backup provider.
-    if (providerState.providers.espn?.enabled !== true) {
-      try {
-        const fallbackSummary = await espnService.getMatchSummary(providerFixtureId);
-        const fallbackStats = fallbackSummary
-          ? espnService.extractStatistics(fallbackSummary)
-          : [];
-        if (fallbackStats?.length) {
-          setCache(cacheKey, fallbackStats, TTL.STATS);
-          return res.json({ response:fallbackStats, source:'espn-compatible-fallback' });
-        }
-      } catch (e) {
-        console.warn(`[stats] ESPN compatibility fallback failed for ${fixtureId}:`, e.message);
-      }
-    }
-
-    // Fallback: API-Football (flattened if returned)
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Match statistics provider is not configured.' });
-    }
-    const apiFootballFixtureId = await resolveApiFootballFixtureId(match, fixtureId);
-    const r = await apiFootballClient.get('/fixtures/statistics', {
-      params: { fixture: apiFootballFixtureId },
-    });
-    const raw = r.data?.response ?? [];
-    const flattened = [];
-    for (const entry of raw) {
-      if (entry.team && Array.isArray(entry.statistics)) {
-        for (const s of entry.statistics) {
-          if (s.type && s.value != null) {
-            flattened.push({ team: entry.team, type: s.type, value: s.value });
-          }
-        }
-      }
-    }
-    setCache(cacheKey, flattened, TTL.STATS);
-    return res.json({ response: flattened, source: 'api-football' });
+    const match = await findMatch(fixtureId);
+    const response = await getPrimaryFixtureResource(providerState, 'statistics', fixtureId, match);
+    const rows = Array.isArray(response) ? response : [];
+    setCache(cacheKey, rows, TTL.STATS);
+    return res.json({ response: rows, source: provider, provider });
   } catch (err) {
-    console.error('[stats] Error:', err.message);
-    sendApiFootballFailure(res, err);
+    console.error(`[stats] ${provider} failed for ${fixtureId}:`, err.message);
+    return sendPrimaryFixtureResourceFailure(res, provider, 'statistics', err);
   }
 });
 
@@ -2426,94 +2285,20 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
 app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
   const { fixtureId } = req.params;
   const providerState = await providerConfig.getConfig();
-  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
-  const cacheKey = `lineups_${fixtureId}_${providerOrderKey}`;
+  const provider = providerState.primary;
+  const cacheKey = `primary_lineups_${fixtureId}_${provider}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached, source: provider, provider });
 
   try {
-    let match = null;
-    try { match = await findMatch(fixtureId); } catch (_) {}
-    const providerFixtureId = await resolveEspnProviderFixtureId(match, fixtureId);
-    const sportScoreReference =
-      match?.providerIds?.sportscoreSlug ||
-      match?.providerIds?.sportscore ||
-      fixtureId;
-    try {
-      const compatibleLineups = await getData('sportscore', 'football', 'lineups', {
-        id: sportScoreReference,
-        slug: match?.providerIds?.sportscoreSlug || undefined,
-        date: match?.fixture?.date?.slice(0, 10),
-      });
-      const rows = compatibleLineups?.response;
-      if (Array.isArray(rows) && rows.length) {
-        setCache(cacheKey, rows, TTL.LINEUPS);
-        return res.json({ response:rows, source:'sportscore-compatible-fallback' });
-      }
-    } catch (e) {
-      console.warn(`[lineups] SportScore compatibility fallback failed for ${fixtureId}:`, e.message);
-    }
-    if (match && providerState.providers.sportscore?.enabled) {
-    try {
-      const detail = await getSportScoreMatchDetail(match);
-      const sportScoreLineups = sportScoreDetailList(detail, ['lineups','formations','rosters']);
-      if (sportScoreLineups.length) {
-        setCache(cacheKey, sportScoreLineups, TTL.LINEUPS);
-        return res.json({ response:sportScoreLineups, source:'sportscore', provider:'sportscore' });
-      }
-    } catch (e) {
-      console.warn(`[lineups] SportScore detail failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // 1. Try real ESPN rosters first
-    if (providerState.providers.espn?.enabled) {
-    try {
-      const summary = await espnService.getMatchSummary(providerFixtureId);
-      if (summary) {
-        const realLineups = espnService.extractLineups(summary);
-        if (realLineups && realLineups.length > 0 && (realLineups[0]?.startXI?.length > 0 || realLineups[1]?.startXI?.length > 0)) {
-          setCache(cacheKey, realLineups, TTL.LINEUPS);
-          return res.json({ response: realLineups, source: 'open-live-rosters' });
-        }
-      }
-    } catch (e) {
-      console.warn(`[lineups] ESPN summary lineups failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // Compatibility fallback: ESPN and API-Football can still supply a
-    // lineup when the selected provider does not expose one.
-    if (providerState.providers.espn?.enabled !== true) {
-      try {
-        const fallbackSummary = await espnService.getMatchSummary(providerFixtureId);
-        const fallbackLineups = fallbackSummary
-          ? espnService.extractLineups(fallbackSummary)
-          : [];
-        if (fallbackLineups?.length &&
-            (fallbackLineups[0]?.startXI?.length || fallbackLineups[1]?.startXI?.length)) {
-          setCache(cacheKey, fallbackLineups, TTL.LINEUPS);
-          return res.json({ response:fallbackLineups, source:'espn-compatible-fallback' });
-        }
-      } catch (e) {
-        console.warn(`[lineups] ESPN compatibility fallback failed for ${fixtureId}:`, e.message);
-      }
-    }
-
-    // Fallback: API-Football
-    if (!API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Lineup provider is not configured.' });
-    }
-    const apiFootballFixtureId = await resolveApiFootballFixtureId(match, fixtureId);
-    const r = await apiFootballClient.get('/fixtures/lineups', {
-      params: { fixture: apiFootballFixtureId },
-    });
-    const data = r.data?.response ?? [];
-    setCache(cacheKey, data, TTL.LINEUPS);
-    return res.json({ response: data, source: 'api-football' });
+    const match = await findMatch(fixtureId);
+    const response = await getPrimaryFixtureResource(providerState, 'lineups', fixtureId, match);
+    const rows = Array.isArray(response) ? response : [];
+    setCache(cacheKey, rows, TTL.LINEUPS);
+    return res.json({ response: rows, source: provider, provider });
   } catch (err) {
-    console.error('[lineups] Error:', err.message);
-    sendApiFootballFailure(res, err);
+    console.error(`[lineups] ${provider} failed for ${fixtureId}:`, err.message);
+    return sendPrimaryFixtureResourceFailure(res, provider, 'lineups', err);
   }
 });
 
@@ -2524,54 +2309,20 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
 app.get('/fixtures/:fixtureId/events', async (req, res) => {
   const { fixtureId } = req.params;
   const providerState = await providerConfig.getConfig();
-  const providerOrderKey = crypto.createHash('sha1').update([providerState.primary, ...(providerState.backups || [])].join(',')).digest('hex').slice(0,12);
-  const cacheKey = `events_${fixtureId}_${providerOrderKey}`;
+  const provider = providerState.primary;
+  const cacheKey = `primary_events_${fixtureId}_${provider}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached, source: provider, provider });
 
   try {
     const match = await findMatch(fixtureId);
-    const providerFixtureId = match?.providerIds?.espn || fixtureId;
-    if (providerState.providers.sportscore?.enabled) {
-    try {
-      const detail = await getSportScoreMatchDetail(match);
-      const sportScoreEvents = sportScoreDetailList(detail, ['events','timeline','incidents','match_events']);
-      if (sportScoreEvents.length) {
-        setCache(cacheKey, sportScoreEvents, TTL.EVENTS);
-        return res.json({ response:sportScoreEvents, source:'sportscore', provider:'sportscore' });
-      }
-    } catch (e) {
-      console.warn(`[events] SportScore detail failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // 1. Try real ESPN match events/timeline
-    if (providerState.providers.espn?.enabled) {
-    try {
-      const summary = await espnService.getMatchSummary(providerFixtureId);
-      if (summary) {
-        const realEvents = espnService.extractEvents(summary);
-        if (realEvents && realEvents.length > 0) {
-          setCache(cacheKey, realEvents, TTL.EVENTS);
-          return res.json({ response: realEvents, source: 'open-live-timeline' });
-        }
-      }
-    } catch (e) {
-      console.warn(`[events] ESPN summary events failed for ${fixtureId}:`, e.message);
-    }    }
-
-
-    // Fallback: API-Football
-    if (!providerState.providers['api-football']?.enabled || !API_FOOTBALL_KEY) {
-      return res.status(503).json({ error: 'provider_unavailable', message: 'Match events provider is not configured.' });
-    }
-    const r = await apiFootballClient.get('/fixtures/events', { params: { fixture: fixtureId } });
-    const data = r.data?.response ?? [];
-    setCache(cacheKey, data, TTL.EVENTS);
-    return res.json({ response: data, source: 'api-football' });
+    const response = await getPrimaryFixtureResource(providerState, 'events', fixtureId, match);
+    const rows = Array.isArray(response) ? response : [];
+    setCache(cacheKey, rows, TTL.EVENTS);
+    return res.json({ response: rows, source: provider, provider });
   } catch (err) {
-    console.error('[events] Error:', err.message);
-    sendApiFootballFailure(res, err);
+    console.error(`[events] ${provider} failed for ${fixtureId}:`, err.message);
+    return sendPrimaryFixtureResourceFailure(res, provider, 'events', err);
   }
 });
 
@@ -2581,9 +2332,11 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 app.get('/fixtures/:fixtureId/h2h', async (req, res) => {
   const { fixtureId } = req.params;
-  const cacheKey = `h2h_fixture_${fixtureId}`;
+  const providerState = await providerConfig.getConfig();
+  const primary = providerState.primary;
+  const cacheKey = `h2h_fixture_primary_${fixtureId}_${primary}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached, source: primary, provider: primary });
 
   try {
     const match = await findMatch(fixtureId);
@@ -2594,8 +2347,7 @@ app.get('/fixtures/:fixtureId/h2h', async (req, res) => {
       });
     }
 
-    const source = String(match.source || '').toLowerCase();
-    if (source.includes('sportscore')) {
+    if (primary === 'sportscore') {
       const homeSlug = match.providerIds?.sportscoreHomeSlug;
       const awaySlug = match.providerIds?.sportscoreAwaySlug;
       if (!homeSlug || !awaySlug) {
@@ -2624,21 +2376,34 @@ app.get('/fixtures/:fixtureId/h2h', async (req, res) => {
 
     const homeId = match.teams?.home?.id;
     const awayId = match.teams?.away?.id;
-    if (!API_FOOTBALL_KEY || !homeId || !awayId) {
+    if (!homeId || !awayId) {
       return res.status(503).json({
         error: 'provider_unavailable',
-        message: 'Head-to-head provider is not configured.',
+        message: `The selected primary provider "${primary}" match does not contain usable team IDs.`,
       });
     }
-    const r = await apiFootballClient.get('/fixtures/headtohead', {
-      params: { h2h: `${homeId}-${awayId}`, last: 10 },
+    const result = await getData(primary, 'football', 'head-to-head', {
+      homeId,
+      awayId,
+      id: fixtureId,
+      season: match.league?.season,
     });
-    const encounters = r.data?.response ?? [];
+    const encounters = Array.isArray(result?.response)
+      ? result.response
+      : Array.isArray(result?.data)
+        ? result.data
+        : [];
     setCache(cacheKey, encounters, TTL.H2H);
-    return res.json({ response: encounters, source: 'api-football', count: encounters.length });
+    return res.json({ response: encounters, source: primary, provider: primary, count: encounters.length });
   } catch (err) {
-    console.error('[h2h] Error:', err.message);
-    sendApiFootballFailure(res, err);
+    console.error(`[h2h] ${primary} failed for ${fixtureId}:`, err.message);
+    return res.status(err.code === 'UNSUPPORTED_CAPABILITY' ? 422 : 502).json({
+      error: err.code || 'PRIMARY_PROVIDER_FAILURE',
+      message: err.message || `The selected primary provider "${primary}" could not return head-to-head data.`,
+      provider: primary,
+      source: primary,
+      response: [],
+    });
   }
 });
 
@@ -2650,68 +2415,33 @@ app.get('/fixtures/h2h/:homeId/:awayId', async (req, res) => {
   const { homeId, awayId } = req.params;
   const hId = parseInt(homeId);
   const aId = parseInt(awayId);
-  const cacheKey = `h2h_${homeId}_${awayId}`;
+  const providerState = await providerConfig.getConfig();
+  const provider = providerState.primary;
+  const cacheKey = `h2h_primary_${provider}_${homeId}_${awayId}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ response: cached, source: 'cache' });
+  if (cached) return res.json({ response: cached, source: provider, provider });
 
   try {
-    if (API_FOOTBALL_KEY) {
-      const r = await apiFootballClient.get('/fixtures/headtohead', {
-        params: { h2h: `${hId}-${aId}`, last: 10 },
-      });
-      const pastEncounters = r.data?.response ?? [];
-      setCache(cacheKey, pastEncounters, TTL.H2H);
-      return res.json({ response: pastEncounters, source: 'api-football', count: pastEncounters.length });
-    }
-
-    // Free fallback: resolve the ESPN team IDs from the match lookup, search
-    // TheSportsDB by team name, then filter the team's recent events by opponent.
-    const knownFixtures = [...MATCH_LOOKUP.values()];
-    const homeName = knownFixtures.find((fixture) =>
-      fixture.teams?.home?.id === hId || fixture.teams?.away?.id === hId
-    );
-    const awayName = knownFixtures.find((fixture) =>
-      fixture.teams?.home?.id === aId || fixture.teams?.away?.id === aId
-    );
-    const homeTeamName = homeName?.teams?.home?.id === hId
-      ? homeName.teams.home.name
-      : homeName?.teams?.away?.name;
-    const awayTeamName = awayName?.teams?.home?.id === aId
-      ? awayName.teams.home.name
-      : awayName?.teams?.away?.name;
-
-    if (!homeTeamName || !awayTeamName) {
-      return res.status(503).json({
-        error: 'provider_unavailable',
-        message: 'Match history provider could not resolve the requested teams.',
-      });
-    }
-
-    const [homeSearch, awaySearch] = await Promise.all([
-      sportsDbClient.get('/searchteams.php', { params: { t: homeTeamName } }),
-      sportsDbClient.get('/searchteams.php', { params: { t: awayTeamName } }),
-    ]);
-    const homeTsdbId = homeSearch.data?.teams?.[0]?.idTeam;
-    const awayTsdbId = awaySearch.data?.teams?.[0]?.idTeam;
-    if (!homeTsdbId || !awayTsdbId) {
-      return res.json({ response: [], source: 'thesportsdb', count: 0 });
-    }
-    const recent = await sportsDbClient.get('/eventslast.php', {
-      params: { id: homeTsdbId },
+    const result = await getData(provider, 'football', 'head-to-head', {
+      homeId: hId,
+      awayId: aId,
     });
-    const normalized = (recent.data?.results || [])
-      .map(normalizeTSDBEvent)
-      .filter(Boolean)
-      .filter((fixture) => {
-        const names = [fixture.teams.home.name, fixture.teams.away.name].map(normalizeParticipantName);
-        return names.includes(normalizeParticipantName(homeTeamName)) &&
-          names.includes(normalizeParticipantName(awayTeamName));
-      });
-    setCache(cacheKey, normalized, TTL.H2H);
-    return res.json({ response: normalized, source: 'thesportsdb', count: normalized.length });
+    const response = Array.isArray(result?.response)
+      ? result.response
+      : Array.isArray(result?.data)
+        ? result.data
+        : [];
+    setCache(cacheKey, response, TTL.H2H);
+    return res.json({ response, source: provider, provider, count: response.length });
   } catch (err) {
-    console.error('[h2h] Error:', err.message);
-    sendApiFootballFailure(res, err);
+    console.error(`[h2h] ${provider} failed:`, err.message);
+    return res.status(err.code === 'UNSUPPORTED_CAPABILITY' ? 422 : 502).json({
+      error: err.code || 'PRIMARY_PROVIDER_FAILURE',
+      message: err.message || `The selected primary provider "${provider}" could not return head-to-head data.`,
+      provider,
+      source: provider,
+      response: [],
+    });
   }
 });
 
