@@ -26,12 +26,12 @@ const CAPABILITIES = Object.freeze({
   sportapi:{sports:['football','basketball','hockey'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head','plays'],resourcesBySport:{football:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','squads','players','head-to-head'],basketball:['matches','match','statistics','standings','leagues','teams','players','head-to-head'],hockey:['matches','match','events','plays','statistics','standings','leagues','teams','players','head-to-head']},credentialRequired:true},
   espn:{sports:['football','basketball','tennis','cricket','rugby','baseball','hockey','american-football','volleyball','handball','motorsport','mma'],resources:['matches','match','events','lineups','statistics','squads','leaders','bracket'],resourcesBySport:{football:['matches','match','events','lineups','statistics','squads','leaders','bracket'],basketball:['matches','match'],tennis:['matches','match'],cricket:['matches','match'],rugby:['matches','match'],baseball:['matches','match'],hockey:['matches','match'],'american-football':['matches','match'],volleyball:['matches','match'],handball:['matches','match'],motorsport:['matches','match'],mma:['matches','match']},credentialRequired:false},
   'api-football':{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','players','head-to-head'],credentialRequired:true},
-  highlightly:{sports:['football'],resources:['matches'],credentialRequired:true},
-  allsportsapi:{sports:['football'],resources:['matches'],credentialRequired:true},
+  highlightly:{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','teams','players','highlights','head-to-head'],credentialRequired:true},
+  allsportsapi:{sports:['football'],resources:['matches','match','events','lineups','statistics','standings','leagues','topscorers','teams','players','head-to-head'],credentialRequired:true},
   'football-data':{sports:['football'],resources:['matches','match','standings','competitions','teams','scorers'],credentialRequired:true},
-  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','teams','players','leagues'],credentialRequired:false},
+  thesportsdb:{sports:['football','basketball','cricket','tennis','hockey'],resources:['matches','match','events','lineups','statistics','standings','teams','players','leagues'],credentialRequired:false},
   'free-football-api':{sports:['football'],resources:['matches','leagues'],resourcesBySport:{football:['matches','leagues']},credentialRequired:false,publicApi:true},
-  worldcup26:{sports:['football'],resources:['matches'],resourcesBySport:{football:['matches']},credentialRequired:false,publicApi:true},
+  worldcup26:{sports:['football'],resources:['matches','standings','teams','news'],resourcesBySport:{football:['matches','standings','teams','news']},credentialRequired:false,publicApi:true},
 });
 
 function capabilityCatalog() {
