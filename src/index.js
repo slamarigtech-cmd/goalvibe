@@ -2273,6 +2273,20 @@ async function getFixtureResourceFromProvider(provider, resource, fixtureId, mat
         })),
     );
   }
+  if (provider === 'sportscore' && response && !Array.isArray(response) && typeof response === 'object') {
+    if (resource === 'lineups' && (response.home || response.away)) {
+      return [response.home, response.away].filter(Boolean);
+    }
+    if (resource === 'statistics') {
+      if (response.home && response.away) {
+        return [
+          { team: { name: match?.teams?.home?.name || 'Home' }, statistics: Object.entries(response.home).map(([type, value]) => ({ type, value })) },
+          { team: { name: match?.teams?.away?.name || 'Away' }, statistics: Object.entries(response.away).map(([type, value]) => ({ type, value })) },
+        ];
+      }
+      return Object.entries(response).map(([type, value]) => ({ type, value }));
+    }
+  }
   return Array.isArray(response) ? response : [];
 }
 
