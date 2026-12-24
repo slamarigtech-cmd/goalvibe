@@ -3,18 +3,20 @@
 const express = require('express');
 const crypto = require('crypto');
 const { capabilityCatalog, getData } = require('./providerDataService');
-const { selectedProviders, fetchSelected, hasUsableData } = require('./appSportsRouter');
+const { selectedProviders, primaryProviders, fetchSelected, hasUsableData } = require('./appSportsRouter');
 const sharedCache = require('./sharedCache');
 
 function createProviderDataRouter(providerConfig) {
   const router = express.Router();
   router.get('/capabilities', async (req, res) => {
     const config = await providerConfig.getConfig();
-    const selected = selectedProviders(config);
+    const selected = primaryProviders(config);
+    const configured = selectedProviders(config);
     res.json({
-      mode:config.mode || (selected.length > 1 ? 'multi' : 'single'),
+      mode:'primary-only',
       selectedProvider:config.primary, selectedProviders:selected,
-      providers:capabilityCatalog().map(item => ({ ...item, selected:selected.includes(item.id), enabled:selected.includes(item.id), role:config.providers?.[item.id]?.role || 'disabled' }))
+      configuredBackups:configured.filter(id => id !== config.primary),
+      providers:capabilityCatalog().map(item => ({ ...item, selected:selected.includes(item.id), enabled:configured.includes(item.id), role:config.providers?.[item.id]?.role || 'disabled' }))
     });
   });
 
@@ -22,11 +24,11 @@ function createProviderDataRouter(providerConfig) {
     const sport = req.params.sport;
     const resource = req.params.resource;
     const config = await providerConfig.getConfig();
-    const providers = selectedProviders(config);
+    const providers = primaryProviders(config);
     if (!providers.length) return res.status(503).json({ error:'NO_PROVIDER_SELECTED', response:[], providerMode:'single' });
     const params = { ...req.query, ...(id ? { id, slug:req.query.slug || id } : {}) };
     const hash = crypto.createHash('sha256').update(JSON.stringify({ providers, sport, resource, params })).digest('hex');
-    const key = `goalvibe:provider-data:v2:${hash}`;
+    const key = `goalvibe:provider-data:v3:${hash}`;
     const ttl = ({matches:20,match:20,events:12,statistics:20,lineups:60,tracker:8,standings:900,player:21600,team:21600,topscorers:900,bracket:900})[resource] || 60;
     try {
       const cached = await sharedCache.get(key);
@@ -35,7 +37,7 @@ function createProviderDataRouter(providerConfig) {
       const payload = {
         response:selected.result?.response ?? selected.result?.data ?? selected.result,
         provider:selected.provider, source:selected.provider, sport, resource,
-        providerMode:selected.attempted.length > 1 ? 'multi' : 'single', selectedProviders:providers,
+        providerMode:'primary-only', selectedProviders:providers,
         attemptedProviders:selected.attempted, providerFailures:selected.failures,
         fallbackAttempted:selected.attempted.length > 1,
         fallbackUsed:selected.provider !== config.primary,
@@ -54,13 +56,19 @@ function createProviderDataRouter(providerConfig) {
     } catch (error) {
       const stale = await sharedCache.getStale(key);
       if (stale && hasUsableData(stale.response)) return res.json({ ...stale, cache:'stale', staleFallback:true });
-      const status = error.code === 'NO_PROVIDER_SELECTED' ? 503 : error.code === 'INVALID_ARGUMENT' ? 400 : 502;
+      const status = error.code === 'NO_PROVIDER_SELECTED'
+        ? 503
+        : error.code === 'INVALID_ARGUMENT'
+          ? 400
+          : error.code === 'UNSUPPORTED_CAPABILITY'
+            ? 422
+            : 502;
       return res.status(status).json({
         error:error.code || 'PROVIDER_FAILURE',
         message:error.message,
         failures:error.failures || [],
         attemptedProviders:error.attempted || [],
-        providerMode:(error.attempted?.length || 0) > 1 ? 'multi' : 'single',
+        providerMode:'primary-only',
         selectedProviders:providers,
         fallbackAttempted:(error.attempted?.length || 0) > 1,
       });
