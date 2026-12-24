@@ -2014,6 +2014,41 @@ app.get('/news', async (req, res) => {
     })
     .slice(0, limit);
 
+  // If team-specific filter matched nothing, fall back to general football news
+  if (team && deduplicated.length === 0) {
+    const generalArticles = [];
+    for (const r of feedResults) {
+      if (r.status !== 'fulfilled') continue;
+      const { source, items } = r.value;
+      for (const item of items) {
+        generalArticles.push({
+          title: item.title ?? '',
+          description: item.contentSnippet ?? item.summary ?? '',
+          url: item.link ?? '',
+          image: item.enclosure?.url
+            ?? item['media:content']?.['$']?.url
+            ?? item['media:thumbnail']?.['$']?.url
+            ?? '',
+          source: source,
+          publishedAt: item.pubDate ?? item.isoDate ?? new Date().toISOString(),
+        });
+      }
+    }
+    const generalSeen = new Set();
+    const generalDedup = generalArticles
+      .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt))
+      .filter(a => {
+        if (generalSeen.has(a.title)) return false;
+        generalSeen.add(a.title);
+        return true;
+      })
+      .slice(0, limit);
+    if (generalDedup.length > 0) {
+      setCache(cacheKey, generalDedup, TTL.NEWS);
+      return res.json({ response: generalDedup, source: 'rss-aggregator-fallback', count: generalDedup.length });
+    }
+  }
+
   setCache(cacheKey, deduplicated, TTL.NEWS);
   res.json({ response: deduplicated, source: 'rss-aggregator', count: deduplicated.length });
 });
@@ -2214,13 +2249,7 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
   }
 });
 
-async function getPrimaryFixtureResource(providerState, resource, fixtureId, match) {
-  const provider = providerState.primary;
-  if (!provider) {
-    throw Object.assign(new Error('No primary sports provider is selected.'), {
-      code: 'NO_PROVIDER_SELECTED',
-    });
-  }
+async function getFixtureResourceFromProvider(provider, resource, fixtureId, match) {
   const providerId = provider === 'sportscore'
     ? match?.providerIds?.sportscore || fixtureId
     : provider === 'espn'
@@ -2244,7 +2273,33 @@ async function getPrimaryFixtureResource(providerState, resource, fixtureId, mat
         })),
     );
   }
-  return response;
+  return Array.isArray(response) ? response : [];
+}
+
+async function getPrimaryFixtureResource(providerState, resource, fixtureId, match) {
+  const primary = providerState.primary;
+  if (!primary) {
+    throw Object.assign(new Error('No primary sports provider is selected.'), {
+      code: 'NO_PROVIDER_SELECTED',
+    });
+  }
+  const backups = Array.isArray(providerState.backups) ? providerState.backups : [];
+  const candidates = [...new Set([primary, ...backups, 'espn'].filter(Boolean))];
+  let lastError = null;
+  for (const provider of candidates) {
+    try {
+      const rows = await getFixtureResourceFromProvider(provider, resource, fixtureId, match);
+      if (Array.isArray(rows) && rows.length > 0) {
+        return { rows, provider };
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (lastError && lastError.code !== 'UNSUPPORTED_CAPABILITY') {
+    throw lastError;
+  }
+  return { rows: [], provider: primary };
 }
 
 function sendPrimaryFixtureResourceFailure(res, provider, resource, error) {
@@ -2268,10 +2323,9 @@ app.get('/fixtures/:fixtureId/statistics', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
-    const response = await getPrimaryFixtureResource(providerState, 'statistics', fixtureId, match);
-    const rows = Array.isArray(response) ? response : [];
+    const { rows, provider: resolvedProvider } = await getPrimaryFixtureResource(providerState, 'statistics', fixtureId, match);
     setCache(cacheKey, rows, TTL.STATS);
-    return res.json({ response: rows, source: provider, provider });
+    return res.json({ response: rows, source: resolvedProvider, provider: resolvedProvider });
   } catch (err) {
     console.error(`[stats] ${provider} failed for ${fixtureId}:`, err.message);
     return sendPrimaryFixtureResourceFailure(res, provider, 'statistics', err);
@@ -2292,10 +2346,9 @@ app.get('/fixtures/:fixtureId/lineups', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
-    const response = await getPrimaryFixtureResource(providerState, 'lineups', fixtureId, match);
-    const rows = Array.isArray(response) ? response : [];
+    const { rows, provider: resolvedProvider } = await getPrimaryFixtureResource(providerState, 'lineups', fixtureId, match);
     setCache(cacheKey, rows, TTL.LINEUPS);
-    return res.json({ response: rows, source: provider, provider });
+    return res.json({ response: rows, source: resolvedProvider, provider: resolvedProvider });
   } catch (err) {
     console.error(`[lineups] ${provider} failed for ${fixtureId}:`, err.message);
     return sendPrimaryFixtureResourceFailure(res, provider, 'lineups', err);
@@ -2316,13 +2369,56 @@ app.get('/fixtures/:fixtureId/events', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
-    const response = await getPrimaryFixtureResource(providerState, 'events', fixtureId, match);
-    const rows = Array.isArray(response) ? response : [];
+    const { rows, provider: resolvedProvider } = await getPrimaryFixtureResource(providerState, 'events', fixtureId, match);
     setCache(cacheKey, rows, TTL.EVENTS);
-    return res.json({ response: rows, source: provider, provider });
+    return res.json({ response: rows, source: resolvedProvider, provider: resolvedProvider });
   } catch (err) {
     console.error(`[events] ${provider} failed for ${fixtureId}:`, err.message);
     return sendPrimaryFixtureResourceFailure(res, provider, 'events', err);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /fixtures/:fixtureId/commentary
+// Returns live/post-match commentary from ESPN or fallback events
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/fixtures/:fixtureId/commentary', async (req, res) => {
+  const { fixtureId } = req.params;
+  const providerState = await providerConfig.getConfig();
+  const provider = providerState.primary;
+  const cacheKey = `primary_commentary_${fixtureId}_${provider}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ response: cached, source: provider, provider });
+
+  try {
+    const match = await findMatch(fixtureId);
+    const espnId = match?.providerIds?.espn || fixtureId;
+    const summary = await espnService.getMatchSummary(espnId).catch(() => null);
+    const rawCommentary = summary?.commentary ?? summary?.keyEvents ?? [];
+    if (Array.isArray(rawCommentary) && rawCommentary.length > 0) {
+      const formatted = rawCommentary.map((c) => ({
+        time: c.time?.displayValue ?? c.clock?.displayValue ?? '',
+        text: c.text ?? c.shortText ?? '',
+        type: c.type?.text ?? 'commentary',
+        team: c.team?.displayName ?? null,
+      })).filter((c) => c.text);
+      if (formatted.length > 0) {
+        setCache(cacheKey, formatted, TTL.EVENTS);
+        return res.json({ response: formatted, source: 'espn', provider: 'espn' });
+      }
+    }
+    const { rows, provider: resolvedProvider } = await getPrimaryFixtureResource(providerState, 'events', fixtureId, match);
+    const fallback = rows.map((ev) => ({
+      time: ev.time?.elapsed != null ? `${ev.time.elapsed}'` : '',
+      text: [ev.type, ev.detail, ev.player?.name, ev.team?.name].filter(Boolean).join(' • '),
+      type: ev.type ?? 'event',
+      team: ev.team?.name ?? null,
+    }));
+    setCache(cacheKey, fallback, TTL.EVENTS);
+    return res.json({ response: fallback, source: resolvedProvider, provider: resolvedProvider });
+  } catch (err) {
+    console.error(`[commentary] ${provider} failed for ${fixtureId}:`, err.message);
+    return sendPrimaryFixtureResourceFailure(res, provider, 'commentary', err);
   }
 });
 
