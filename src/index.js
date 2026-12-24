@@ -2285,19 +2285,15 @@ async function getPrimaryFixtureResource(providerState, resource, fixtureId, mat
   }
   const backups = Array.isArray(providerState.backups) ? providerState.backups : [];
   const candidates = [...new Set([primary, ...backups, 'espn'].filter(Boolean))];
-  let lastError = null;
   for (const provider of candidates) {
     try {
       const rows = await getFixtureResourceFromProvider(provider, resource, fixtureId, match);
       if (Array.isArray(rows) && rows.length > 0) {
         return { rows, provider };
       }
-    } catch (err) {
-      lastError = err;
+    } catch (_) {
+      // Try next candidate provider; return empty list if none have data yet
     }
-  }
-  if (lastError && lastError.code !== 'UNSUPPORTED_CAPABILITY') {
-    throw lastError;
   }
   return { rows: [], provider: primary };
 }
