@@ -70,20 +70,20 @@ const cache = new NodeCache({ stdTTL: 30, checkperiod: 10 });
 const PROVIDER_COOLDOWNS = new Map();
 
 const TTL = {
-  LIVE: 15,                 // 15 seconds: fast refresh without excessive provider calls
-  FIXTURES: 300,             // 5 minutes
-  STANDINGS: 1800,           // 30 minutes
-  LINEUPS: 300,              // 5 minutes; refresh near kickoff
-  STATS: 60,                 // 60 seconds
-  EVENTS: 15,                // 15 seconds for goals and match timeline
-  H2H: 3600 * 24 * 7,        // 7 days
-  TEAM: 3600 * 24,           // 24 hours
-  SQUAD: 3600 * 24 * 7,      // 7 days
-  TEAM_FIX: 300,              // 5 minutes
-  NEWS: 300,                 // 5 minutes
-  HIGHLIGHTS: 3600 * 6,      // 6 hours
-  PREDICTIONS: 3600 * 6,     // 6 hours; non-live predictions only
-  RECOMMENDATIONS: 60,       // 1 minute; trending fixtures change quickly
+  LIVE: 60,
+  FIXTURES: 60,
+  STANDINGS: 60,
+  LINEUPS: 60,
+  STATS: 60,
+  EVENTS: 60,
+  H2H: 60,
+  TEAM: 60,
+  SQUAD: 60,
+  TEAM_FIX: 60,
+  NEWS: 60,
+  HIGHLIGHTS: 60,
+  PREDICTIONS: 60,
+  RECOMMENDATIONS: 60,
 };
 
 // ─── Axios clients ────────────────────────────────────────────────────────────
@@ -230,16 +230,7 @@ app.use(async (req, res, next) => {
   const keyHash = crypto.createHash('sha1').update(req.originalUrl).digest('hex');
   const cacheKey = `goalvibe:http:${keyHash}`;
   const path = req.path.toLowerCase();
-  const ttl = path.includes('/live') ? 15
-    : path.includes('/standings') ? 1800
-    : path.includes('/events') ? 15
-    : path.includes('/statistics') ? 60
-    : path.includes('/lineups') ? 300
-    : path.startsWith('/teams/') || path.includes('/players/') ? 86400
-    : path.includes('/fixtures/') || path.includes('/fixtures') ? 300
-    : path.includes('/news') ? 300
-    : path.includes('/highlights') ? 21600
-    : 60;
+  const ttl = 60;
   try {
     const cachedResponse = await sharedCache.get(cacheKey);
     if (cachedResponse !== null && cachedResponse !== undefined) {
