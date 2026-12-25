@@ -2249,12 +2249,37 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
   }
 });
 
+async function resolveEspnEventId(match) {
+  if (!match || !match.teams || !match.fixture?.date) return null;
+  try {
+    const dateStr = match.fixture.date.slice(0, 10);
+    const espnFixtures = await espnService.getFixturesByDate(dateStr);
+    const homeName = String(match.teams.home?.name || '').toLowerCase().trim();
+    const awayName = String(match.teams.away?.name || '').toLowerCase().trim();
+    const found = espnFixtures.find(ef => {
+      const efHome = String(ef.teams?.home?.name || '').toLowerCase().trim();
+      const efAway = String(ef.teams?.away?.name || '').toLowerCase().trim();
+      return (efHome.includes(homeName) || homeName.includes(efHome)) &&
+             (efAway.includes(awayName) || awayName.includes(efAway));
+    });
+    return found?.fixture?.id || found?.id || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function getFixtureResourceFromProvider(provider, resource, fixtureId, match) {
-  const providerId = provider === 'sportscore'
+  let providerId = provider === 'sportscore'
     ? match?.providerIds?.sportscore || fixtureId
     : provider === 'espn'
       ? match?.providerIds?.espn || fixtureId
       : match?.providerIds?.[provider] || fixtureId;
+
+  if (provider === 'espn' && (!providerId || String(providerId).length >= 9 && String(providerId).startsWith('1'))) {
+    const resolved = await resolveEspnEventId(match);
+    if (resolved) providerId = resolved;
+  }
+
   const result = await getData(provider, 'football', resource, {
     id: providerId,
     slug: match?.providerIds?.sportscoreSlug,
@@ -2298,7 +2323,10 @@ async function getPrimaryFixtureResource(providerState, resource, fixtureId, mat
     });
   }
   const backups = Array.isArray(providerState.backups) ? providerState.backups : [];
-  const candidates = [...new Set([primary, ...backups, 'espn'].filter(Boolean))];
+  const candidates = primary === 'sportscore' && ['statistics', 'lineups', 'events'].includes(resource)
+    ? ['espn', primary, ...backups, 'sportapi', 'api-football']
+    : [...new Set([primary, ...backups, 'espn'].filter(Boolean))];
+
   for (const provider of candidates) {
     try {
       const rows = await getFixtureResourceFromProvider(provider, resource, fixtureId, match);
@@ -2402,7 +2430,11 @@ app.get('/fixtures/:fixtureId/commentary', async (req, res) => {
 
   try {
     const match = await findMatch(fixtureId);
-    const espnId = match?.providerIds?.espn || fixtureId;
+    let espnId = match?.providerIds?.espn || fixtureId;
+    if (!espnId || (String(espnId).length >= 9 && String(espnId).startsWith('1'))) {
+      const resolved = await resolveEspnEventId(match);
+      if (resolved) espnId = resolved;
+    }
     const summary = await espnService.getMatchSummary(espnId).catch(() => null);
     const rawCommentary = summary?.commentary ?? summary?.keyEvents ?? [];
     if (Array.isArray(rawCommentary) && rawCommentary.length > 0) {
