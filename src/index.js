@@ -2249,13 +2249,17 @@ app.get('/fixtures/:fixtureId', async (req, res) => {
   }
 });
 
-async function resolveEspnEventId(match) {
-  if (!match || !match.teams || !match.fixture?.date) return null;
+async function resolveEspnEventId(match, fixtureId) {
+  let m = match;
+  if (!m || !m.teams || !m.fixture?.date) {
+    m = await findMatch(fixtureId);
+  }
+  if (!m || !m.teams || !m.fixture?.date) return null;
   try {
-    const dateStr = match.fixture.date.slice(0, 10);
+    const dateStr = m.fixture.date.slice(0, 10);
     const espnFixtures = await espnService.getFixturesByDate(dateStr);
-    const homeName = String(match.teams.home?.name || '').toLowerCase().trim();
-    const awayName = String(match.teams.away?.name || '').toLowerCase().trim();
+    const homeName = String(m.teams.home?.name || '').toLowerCase().trim();
+    const awayName = String(m.teams.away?.name || '').toLowerCase().trim();
     const found = espnFixtures.find(ef => {
       const efHome = String(ef.teams?.home?.name || '').toLowerCase().trim();
       const efAway = String(ef.teams?.away?.name || '').toLowerCase().trim();
@@ -2276,7 +2280,7 @@ async function getFixtureResourceFromProvider(provider, resource, fixtureId, mat
       : match?.providerIds?.[provider] || fixtureId;
 
   if (provider === 'espn' && (!providerId || String(providerId).length >= 9 && String(providerId).startsWith('1'))) {
-    const resolved = await resolveEspnEventId(match);
+    const resolved = await resolveEspnEventId(match, fixtureId);
     if (resolved) providerId = resolved;
   }
 
@@ -2432,7 +2436,7 @@ app.get('/fixtures/:fixtureId/commentary', async (req, res) => {
     const match = await findMatch(fixtureId);
     let espnId = match?.providerIds?.espn || fixtureId;
     if (!espnId || (String(espnId).length >= 9 && String(espnId).startsWith('1'))) {
-      const resolved = await resolveEspnEventId(match);
+      const resolved = await resolveEspnEventId(match, fixtureId);
       if (resolved) espnId = resolved;
     }
     const summary = await espnService.getMatchSummary(espnId).catch(() => null);
@@ -3948,6 +3952,60 @@ const renderPrivacy = (req, res) => {
 
 app.get('/privacy', renderPrivacy);
 app.get('/privacy-policy', renderPrivacy);
+
+// ─── Support & Help Center (Web) ─────────────────────────────────────────────
+const renderSupport = (req, res) => {
+  res.setHeader('Content-Type', 'text/html');
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Support & Help - GoalVibe</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #222; background: #fafafa; }
+    h1 { color: #1e3a8a; border-bottom: 2px solid #2563eb; padding-bottom: 10px; }
+    h2 { color: #1d4ed8; margin-top: 30px; }
+    p, li { color: #444; }
+    .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+    .nav { margin-bottom: 20px; }
+    .nav a { color: #2563eb; text-decoration: none; font-weight: 600; font-size: 14px; margin-right: 15px; }
+    .nav a:hover { text-decoration: underline; color: #1d4ed8; }
+    .support-box { background: #f1f5f9; padding: 20px; border-radius: 8px; border-left: 4px solid #2563eb; margin: 20px 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="nav">
+      <a href="/">&larr; Back to Home</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
+    <h1>GoalVibe Support & Help Center</h1>
+    <p>Need assistance with GoalVibe live scores, match statistics, AI predictions, push notifications, or account settings? Our support team is here to help.</p>
+
+    <div class="support-box">
+      <h3>Contact Support</h3>
+      <p>Email us directly at: <strong><a href="mailto:support@goalvibe.app">support@goalvibe.app</a></strong></p>
+      <p>Website: <strong><a href="https://goalvibe.app" target="_blank">https://goalvibe.app</a></strong></p>
+    </div>
+
+    <h2>Frequently Asked Questions</h2>
+    <ul>
+      <li><strong>How do I enable goal and kickoff notifications?</strong> Go to More &gt; Settings in the app to toggle goal alerts, red card warnings, and lineup announcements.</li>
+      <li><strong>Where do match statistics and lineups come from?</strong> GoalVibe integrates verified live sports feeds from top sports data providers including SportScore and ESPN.</li>
+      <li><strong>How do I set a match reminder?</strong> Tap the star icon on any fixture card or match detail screen to set a kickoff reminder.</li>
+    </ul>
+
+    <h2>Company Information</h2>
+    <p><strong>Slamari Global Tech</strong><br>Professional Sports Data & Mobile Applications</p>
+  </div>
+</body>
+</html>`);
+};
+
+app.get('/support', renderSupport);
+app.get('/help', renderSupport);
 
 // ─── 404 ─────────────────────────────────────────────────────────────────────
 app.use((req, res) => {
